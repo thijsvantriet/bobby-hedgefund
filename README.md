@@ -6,9 +6,9 @@ a world index fund; docs/SPEC.md).
 
 **This is an experiment with paper money. Nothing here is investment advice, and no real money is traded.**
 
-**How far it is (2026-11):** the data streams, the agents and the daily round exist; the pilot week ran (paper
-money, pilot only, nothing counts) and two extra pilot days with all three AI funds follow. No live funds and no
-results yet. The log below shows each step.
+**How far it is (2026-12):** the data streams, the agents and the daily round exist; the pilot ran (paper money,
+pilot only, nothing counts) and passed: the owner said go on 2026-12-03. The funds start after the last work before
+go-live. No live funds and no results yet. The log below shows each step.
 
 ## Status
 2026-11-15: project named Bobby Hedgefund (repo and folder `bobby-hedgefund`, renamed from biotech-agents). Idea brainstormed with Claude (see docs/IDEA.md, incl. a prior-art check). Project folder created; no spec, no code yet.
@@ -129,6 +129,16 @@ reviewer agent, 595 tests pass) and **the Bold and Debate funds started in the p
 each; `bobby-funds check` recomputes all books from the log to the cent). Monday's and Tuesday's rounds run all
 three AI funds.
 
+2026-12-03: **pilot report complete** (docs/pilot/PILOT-REPORT-2026-11.md). Three rounds ran with all three AI
+funds (11-30, 12-01, 12-03); the round of 12-02 broke off after its first step because the session was opened in
+plan mode. A full round: 9 to 13 minutes of 45, 13 to 22 million tokens, about a quarter of a five-hour limit and
+an estimated 4% of the week (about 18 to 20% for five rounds, under the 25% cap). All 99 agent answers were used;
+the log chain and the fund books check out. The first weekly check on the screening: Opus would have looked
+deeper at 5 of the 20 companies the screening passed over (rule: more than 2, two weeks in a row, means a stronger
+screening model). Two new proposals: refuse to start in plan mode, and seal fewer company-reported figures on the
+day page. **Owner: go, for the setup as it is** (three AI funds, up to four deep analyses, three manager runs, no
+step down). The funds start once the work before go-live is done (see "Next step").
+
 ## Next step
 The plan is docs/SPEC.md ("Order of work"). In short:
 1. ~~Owner reads and merges the spec~~ (done 2026-11-17). ~~Decision records 0003-0008~~ (accepted 2026-11-17).
@@ -148,12 +158,14 @@ The plan is docs/SPEC.md ("Order of work"). In short:
    count as a pilot day). **Now (owner):** the pilot week (spec, section 7), from Monday 2026-11-23: a fresh session
    and `/bobbyhedgefund-day` on five working days. ~~Days 1-5~~ (run 2026-11-23 to 27, Careful fund only; the
    other two funds were not started in time). ~~The fixes merged, the Bold and Debate funds started~~ (2026-11-27,
-   PR #32). **Now:** **two extra pilot days with all three AI funds: Monday
-   2026-11-30 and Tuesday 2026-12-01** (owner: fresh session + `/bobbyhedgefund-day`). Then the pilot report
-   (docs/pilot/PILOT-REPORT-2026-11.md) gets its three-fund figures, and the owner's go or no-go.
-   Also before go-live: the by-hand check of missed sponsor names, starting with the 7 companies that have no
-   linked trials (Rezolute first: a fund holds it), and the trial records themselves in the company folders
-   (the information the agents missed most).
+   PR #32). ~~Extra pilot rounds with all three AI funds, the pilot report and the
+   owner's go~~ (2026-11-30 to 12-03; go on 2026-12-03, docs/pilot/PILOT-REPORT-2026-11.md).
+   **Now: the work before go-live** (from the pilot report and point 4): (a) the trial records in the company
+   folders (proposal 1, the information the agents missed most); (b) refuse to start a round in plan mode
+   (proposal 4); (c) the by-hand check of missed sponsor names, starting with the 7 companies that have no linked
+   trials (Rezolute first: a fund holds it); (d) streams 4 and 5 and record 0010 (point 4); (e) publishing for
+   real (the round now refuses it outside the pilot) and fewer sealed company figures on the day page
+   (proposal 5).
    ~~Open before the pilot: the rule on `main` that refuses rewriting (record 0004), and a way to read the usage
    percentages~~ (done 2026-11-21: the ruleset is on and tested; the usage figures come from the project's own
    status line, see "The daily round", "Usage").
