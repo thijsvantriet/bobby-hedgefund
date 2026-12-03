@@ -1,13 +1,29 @@
-# Pilot report, November 2026 (draft)
+# Pilot report, November 2026
 
-Status: **draft**. The figures for all three AI funds are **open** until the two extra pilot days have run
-(Monday 2026-11-30 and Tuesday 2026-12-01). The owner's go or no-go follows this report (spec, section 7).
+Status: **complete; the owner's go or no-go is below** (spec, section 7). Written 2026-12-03, after the extra
+rounds with all three AI funds.
 
 Paper money only. Pilot trades do not count, and nothing here is investment advice.
 
-## In short
+## In short: the full setup (added 2026-12-03)
+- Three rounds ran with **all three AI funds** (Careful, Bold, Debate): 2026-11-30, 12-01 and 12-03. A fourth, on
+  12-02, broke off after its first step because the session had been opened in plan mode (fault 12).
+- A full round takes **9 to 13 minutes** of its 45, about **13 million tokens** with two deep analyses and **22
+  million** with four, mostly read from the cache.
+- It uses **about a quarter of a five-hour limit** (cap: half) and, estimated, **about 4% of the weekly limit** on a
+  normal day with four analyses (cap: about 5% a round, 25% a week). Five rounds a week come to **roughly 18 to
+  20% of the week**: under the cap, with little room. No step down is needed to start.
+- **Every one of the 99 agent runs was used**: none thrown away. The fixes of 2026-11-27 held; refused reads fell
+  to 6 to 11 a day, and none cost an answer.
+- The three repeated runs did their job on the normal day: the Debate fund's three runs named three different
+  companies, so it bought nothing.
+- What the agents miss most is still **the trial registry records** (63 lines on 12-03 alone). Proposal 1 stays
+  the first thing to build before go-live.
+
+## In short: the pilot week (Careful fund only)
 - Five rounds ran on five working days (2026-11-23 to 27), **all with the Careful fund only**. The spec wanted
-  all three AI funds on days 4 and 5; they were not started in time, so the full setup is not measured yet.
+  all three AI funds on days 4 and 5; they were not started in time, so the full setup is measured on the extra
+  rounds above.
 - A Careful-only round takes **3 to 5 minutes** of its 45 and about **4 million tokens**, mostly read from the
   cache. It uses **5 to 7% of a five-hour limit** and **less than 1% of the weekly limit** (day 5: 19% before and
   after the round). Both are far below the caps (half a five-hour limit, about 5% of the week per round).
@@ -15,8 +31,68 @@ Paper money only. Pilot trades do not count, and nothing here is investment advi
   were thrown away all had causes that are now fixed.
 - The agents most often missed the **trial registry records themselves** and **basic company documents**. The
   second is partly fixed (recent filings are now in the folder); the first is the main proposal before go-live.
-- Estimate for three funds: about **twice** the Careful-only use, so roughly 10 to 16% of a five-hour limit and
-  about 2% of the week per round. To be measured on the extra days.
+- Estimate for three funds made before measuring: about **twice** the Careful-only use. Measured: three to five
+  times (see "The full setup" below).
+
+## The full setup: three AI funds (2026-11-30 to 12-03)
+From each round's `usage.json`, as in the week above.
+
+| Date | Extras (deep analyses) | Minutes | Agent runs | Answers used | Forecasts | Orders | Tokens (million) | Five-hour % start → end | Week % start → end |
+|---|---|---|---|---|---|---|---|---|---|
+| 11-30 | weekly (2) | 9 | 27 | 27 | 28 | 4 buys | 13.8 | ? → 22 | ? → 57 |
+| 12-01 | monthly (2) | 9 | 28 | 28 | 33 | 2 buys | 12.8 | ? → 25 * | 57 → 74 ** |
+| 12-02 | none | – | – | – | – | – | – | – | – (broke off, fault 12) |
+| 12-03 | none (4) | 13 | 44 | 44 | 52 | 2 buys, 1 reduce | 22.2 | 0 → 25 | 0 → 4 (new week) |
+
+\* The five-hour window began with this round, so its start was 0. \*\* Other Claude sessions of the owner ran in the
+same minutes, and the account's weekly figure follows use with a delay (the same thing happened on 11-25), so this
+jump is not the round's alone.
+
+**The weekly figure, estimated.** The weekly percentage the account shows is not a clean measure for one round:
+it trails behind and includes all other use. So the share was worked out a second way: over the week of 11-26 to
+12-01, the rounds' tokens (weighted by kind: output and newly cached text count more than cache reads) as a share
+of all Claude Code tokens of that week, times the week's rise in percentage points. That gives **about 2.5% of the
+week for a full round with two analyses and about 4% with four**, which matches the 4% read directly at the end of
+12-03. It is an estimate: use outside Claude Code on this machine is not in it, which would make the true share
+smaller, not larger.
+
+**Over a week**, with one weekly-extra day (two analyses) and four normal days: about 2.5 + 4 × 4 ≈ **18 to 20% of
+the weekly limit**, under the owner's cap of 25%. Per round about 4%, under the "about 5%" of the spec. The
+five-hour limit is clearly fine: a quarter, against a cap of half. **No step of the spec's scale-down list is needed
+to start**; the spec's rule (a week above 25% means the next step down at once) covers the risk.
+
+**Minutes per step** (12-03, the normal day): checks and preparation 0.8, screening 0.3, deep analysis 2.5,
+bull and bear 3.8, decisions (nine manager runs) 5.3, everything after that under 0.5. The slowest step, the
+managers, is far from its limit (minute 38).
+
+**Tokens per role** on 12-03 (normal day, 22.2 million in all): analysts and the results reader 7.9 million (36%),
+the three managers 6.3 million (28%; Bold alone 3.4), the leading session 4.2 million (19%), bull and bear 3.7
+million (16%), screening 0.1 million. Every run used the model and effort of its file.
+
+**The three repeated decisions**
+
+| Date | Careful | Bold | Debate |
+|---|---|---|---|
+| 11-30 | Aurinia 3 of 3: bought | Vir 3 of 3 and Aurinia 3 of 3: bought; Ionis 1 of 3: not | Aurinia 3 of 3: bought |
+| 12-01 | nothing, 3 of 3 | Phathom 3 of 3: bought | Phathom 3 of 3: bought |
+| 12-03 | TG Therapeutics 2 of 3: bought; Vir reduced, 3 of 3; BioCryst 1 of 3: not | BioCryst 2 of 3: bought; Ionis 1 of 3: not | three runs, three companies: nothing |
+
+On the two extra days with few analyses the runs agreed fully; on the normal day they split, and the rule kept
+the fund out of a buy that only one run wanted. The managers bought quite readily in the first days of a fund
+(cash only), which is expected and worth watching in the first live month.
+
+**The weekly check on the screening** ran for the first time on 11-30: Opus judged again the 20 companies the
+screening (Haiku) passed over in the week before, and would have looked deeper at **5 of the 20**. The spec's rule
+(section 3): more than 2 of 20 two weeks in a row moves the screening to a stronger model. This is the first
+week above it; the next weekly check decides.
+
+**Did the fixes hold?** Yes. No answer was thrown away (99 of 99), against 4 of 97 in the pilot week. Refused
+reads: 6, 11 and 7 a day (5 to 26 before), now mostly searches across a folder that are refused with a pointer,
+and a few attempts by a manager to read another fund's file, which the reading check refused as it should. Lines
+about missing filings fell from 33 to 46 a day to 16 to 33. Missing trial records did not fall (40, 15, 63).
+
+The decision log is one unbroken chain and all fund books recompute from it to the cent (`bobby-log verify`,
+`bobby-funds check`, 2026-12-03).
 
 ## Usage per round
 From each round's `usage.json` (the session's own records; tokens are exact, percentages are the account's and
@@ -69,9 +145,8 @@ On 3 of 5 days the three runs agreed fully, every time on doing nothing. Each of
 run. Too few days to judge the rule; it worked as designed and cost about a third of the round's tokens.
 
 ## The weekly check on the screening
-**Open.** It did not run in the pilot week: the agent file existed, but the check was not part of the round
-(day 1 was a "weekly" day and nothing happened). It is now built and runs on Monday 2026-11-30, on the 20
-companies the screening passed over from 23 to 27 November (exactly 20 to draw from).
+It did not run in the pilot week: the agent file existed, but the check was not part of the round (day 1 was a
+"weekly" day and nothing happened). Built on 2026-11-27; its first run, on 2026-11-30, is under "The full setup".
 
 ## What the agents missed without web access
 The agents list what they lacked in every answer: 555 lines over the five days. Grouped roughly by theme:
@@ -103,6 +178,8 @@ The agents list what they lacked in every answer: 555 lines over the five days. 
 | 9 | The weekly check on the screening never ran | 1 | Built; first run 2026-11-30 |
 | 10 | 7 of the 202 companies have no linked trials, among them Rezolute, which the Careful fund holds | – | Proposal 2 |
 | 11 | An analyst's text after its block of JSON | 1 | Fixed on day 1 (PR #31) |
+| 12 | The round of 12-02 broke off after step 1: the session had been opened in **plan mode**, which blocks commands. The leading session tried to write a plan file (refused by the no-edits check) and then waited; the round's 90 minutes ran out, so the day was skipped | 12-02 | Proposal 4 |
+| 13 | The day pages seal many amounts that companies report themselves (revenue guidance, cash), for example "guidance of [sealed]": 41, 17 and 30 on the three-fund days against 1 to 5 before. Safe, but it makes the public page harder to read | 11-30 to 12-03 | Proposal 5 |
 
 ## Proposals (not built)
 1. **The trial records in the company folder.** For each linked trial, the key fields of its newest saved record
@@ -112,18 +189,20 @@ The agents list what they lacked in every answer: 555 lines over the five days. 
    linked trial (Rezolute first). Recommended before go-live.
 3. **Insider filings in full.** The reader of insider trades leaves out the footnotes, where a filing says
    whether a sale was under a pre-arranged trading plan or covered tax; agents asked for this a dozen times. Small.
-
-## Open until the extra days (30 November and 1 December)
-- Usage per round and per role with all three AI funds (Careful, Bold, Debate), above all the Debate fund's bull
-  and bear runs: **open**.
-- Minutes per round with three funds: **open**.
-- Agreement of the repeated decisions for three funds: **open**.
-- The first weekly check on the screening: **open**.
-- Whether the fixes hold in a real round (fewer refused searches, no lost answers for these causes): **open**.
-- Estimate before measuring: about twice the Careful-only use (two more sets of three manager runs, and per
-  analysed company two bull and two bear runs), so roughly 8 to 9 million tokens, 10 to 16% of a five-hour limit
-  and about 2% of the week per round, in about 8 minutes. If the measured figure is above a cap, the spec's order
-  of scaling down applies (section 7).
+4. **Refuse to start in plan mode** (added 2026-12-03). `/bobbyhedgefund-day` checks before step 1 that the
+   session is not in plan mode, and refuses with one plain sentence ("switch plan mode off with Shift+Tab, then
+   type the command again"), so no round and no restart is used up. Small; before go-live.
+5. **Fewer sealed company figures** (added 2026-12-03). Find out why amounts a company reported itself are sealed
+   on the day page (most likely they are not matched to the text of the filing that is cited), and let them
+   through when they are; prices and anything worked out from prices stay sealed. Before the log goes public.
 
 ## Go or no-go
-**Open**, for the owner, after the extra days.
+**Recommendation (Claude, 2026-12-03): go for the setup as it is** (three AI funds, up to four deep analyses,
+three manager runs), with no step down: it fits the owner's caps, every answer was used, and the checks held.
+"Go" here means the setup passed its pilot; the funds start once the rest of the plan is done (README, "Next
+step"): proposals 1, 2 and 4 above, streams 4 and 5 with record 0010 (the Rules fund's inputs), publishing for real
+(the round refuses it outside the pilot today) with proposal 5, and a start date announced in the README at least
+a day before. The weekly usage is checked every week from the first
+live week, as the spec says.
+
+**Owner's decision (2026-12-03): go, as it is.** No step down; the funds start once the work listed above is done.
