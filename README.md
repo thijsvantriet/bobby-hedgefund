@@ -137,7 +137,8 @@ the log chain and the fund books check out. The first weekly check on the screen
 deeper at 5 of the 20 companies the screening passed over (rule: more than 2, two weeks in a row, means a stronger
 screening model). Two new proposals: refuse to start in plan mode, and seal fewer company-reported figures on the
 day page. **Owner: go, for the setup as it is** (three AI funds, up to four deep analyses, three manager runs, no
-step down). The funds start once the work before go-live is done (see "Next step").
+step down). The funds start once the work before go-live is done (see "Next step"). The daily pilot rounds are
+paused until then (owner, 2026-12-04): no `/bobbyhedgefund-day` needed.
 
 ## Next step
 The plan is docs/SPEC.md ("Order of work"). In short:
