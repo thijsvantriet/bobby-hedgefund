@@ -28,8 +28,8 @@ def rotation(companies: set[int]) -> list[int]:
 
 
 def calendar_from_forecasts(entries: list[Entry], today: date) -> dict[int, date]:
-    """Until our own catalyst calendar exists (stream 5): the dated events of our open forecasts. Company ->
-    its nearest date within 60 days."""
+    """The dated events of our open forecasts: company -> its nearest date within 60 days. Joined with the dates
+    of our own catalyst calendar (stream 5) by `merge`."""
     resolved = {e.record["ref"] for e in entries if e.kind == "outcome"}
     horizon = today + timedelta(days=CATALYST_DAYS)
     found: dict[int, date] = {}
@@ -41,6 +41,16 @@ def calendar_from_forecasts(entries: list[Entry], today: date) -> dict[int, date
         if today <= when <= horizon and (cik not in found or when < found[cik]):
             found[cik] = when
     return found
+
+
+def merge(*calendars: dict[int, date]) -> dict[int, date]:
+    """The nearest date per company over several lists of catalysts."""
+    out: dict[int, date] = {}
+    for found in calendars:
+        for cik, when in found.items():
+            if cik not in out or when < out[cik]:
+                out[cik] = when
+    return out
 
 
 def deep_order(
@@ -67,9 +77,15 @@ def deep_order(
 
     take(sorted(held_with_news, key=lambda c: place.get(c, len(place))), "a fund holds it and there is news")
     take(flagged, "the screening flagged it")
-    for cik in sorted((c for c in catalysts if c in universe), key=lambda c: (catalysts[c], place[c])):
-        # Which catalyst: the date of the nearest open forecast (the task file lists the forecasts themselves).
-        take([cik], f"a catalyst within 60 days (our nearest open forecast for it is dated {catalysts[cik]})")
+    # The nearest first; on the same day, the company whose report is oldest (or missing) first, so that the same
+    # few companies do not take every slot.
+    for cik in sorted(
+        (c for c in catalysts if c in universe),
+        key=lambda c: (catalysts[c], last_report.get(c, date.min), place[c]),
+    ):
+        # Which catalyst: the nearest date on our calendar or of an open forecast (both are in the company's files).
+        nearest = catalysts[cik]
+        take([cik], f"a catalyst within 60 days (the nearest date on our calendar or of an open forecast: {nearest})")
     without = [c for c in order if c not in last_report]
     take(without, "rotation: no report yet")
     take(

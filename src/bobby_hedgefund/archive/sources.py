@@ -11,9 +11,10 @@ import math
 import time
 import zipfile
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
@@ -229,12 +230,48 @@ CTGOV_VERSION = "ctgov-version"
 # Trials with a company as lead sponsor or as collaborator. Chosen to limit volume (decision 0001); the records of
 # purely academic trials are not saved.
 CTGOV_INDUSTRY = "(AREA[LeadSponsorClass]INDUSTRY OR AREA[CollaboratorClass]INDUSTRY)"
+# Some companies' own trials are classed as OTHER by the registry, not as INDUSTRY (2026-12-12: Rezolute, whose
+# trials were therefore never saved). Their sponsor names are listed by hand in a private file of the linking
+# folder (NAMED_FILE); their trials are saved as well, whatever their class. A name that is new in that file gets
+# a one-time full copy of its trials first.
+NAMED_FILE = "sponsor-names-not-industry.txt"
+CTGOV_NAMED_MOST = 40  # names in one query; the address must stay short
+CTGOV_NAMED_CHARS = 4000  # the names' part of the query, so the whole address stays well under 8 KB
 CTGOV_PAGE_SIZE = 1000  # the largest page the API gives
 CTGOV_PAUSE = 2.0  # robots.txt of the site asks for at least 1 second between requests
 CTGOV_LOOKBACK_DAYS = 1
 CTGOV_FIRST_RUN_DAYS = 7
 # The registry refreshes on working days. This many days without a refresh is not a long weekend any more.
 CTGOV_STALE_DAYS = 5
+
+
+def read_named(path: Path) -> list[str]:
+    """The sponsor names of NAMED_FILE: one per line; empty lines and lines starting with # are skipped. A name with
+    a character that would change the query is refused rather than guessed at."""
+    if not path.exists():
+        return []
+    names: list[str] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        name = " ".join(raw.split())
+        if not name or name.startswith("#"):
+            continue
+        if any(c in name for c in '"[]()\\') or len(name) > 80:
+            raise SourceError(f"{path.name}: a name that cannot be put in a query: {name[:60]!r}")
+        if name not in names:
+            names.append(name)
+    if len(names) > CTGOV_NAMED_MOST or len(ctgov_named(names)) > CTGOV_NAMED_CHARS:
+        raise SourceError(f"{path.name}: too many or too long names; the query would get too long")
+    return names
+
+
+def ctgov_named(names: Sequence[str]) -> str:
+    return " OR ".join(f'AREA[LeadSponsorName]"{n}" OR AREA[CollaboratorName]"{n}"' for n in names)
+
+
+def ctgov_expr(names: Sequence[str]) -> str:
+    """What the archive saves: trials with a company as lead sponsor or collaborator, and those of the named
+    sponsors whatever their class."""
+    return f"({CTGOV_INDUSTRY} OR {ctgov_named(names)})" if names else CTGOV_INDUSTRY
 
 
 def ctgov_data_timestamp(archive: Archive, fetcher: Fetcher, api: str, run: str) -> str:
@@ -356,23 +393,47 @@ def run_ctgov_updates(
     today: date | None = None,
     now: datetime | None = None,
     page_size: int = CTGOV_PAGE_SIZE,
+    named: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Save every company-linked trial record whose latest update was posted since the previous successful run.
 
     Returns the summary for the run record. A summary with "skipped" means the registry had no new data.
     The starting date only moves forward after a complete, consistent run, so a failed run is redone next time.
+    `named`: sponsor names whose trials are saved whatever their class; a name no successful run had yet first
+    gets a full copy of its trials (in the baseline source), so that its later changes have a "before".
     """
     stamp = ctgov_data_timestamp(archive, fetcher, api, run)
     previous = archive.last_ok_run(CTGOV_UPDATES)
+    had = set((previous or {}).get("meta", {}).get("named") or [])
+    new_names = [n for n in named if n not in had]
+    first_copy: dict[str, Any] = {}
+    if new_names:
+        fetcher.sleep(CTGOV_PAUSE)
+        first_copy = ctgov_pages(
+            archive,
+            fetcher,
+            api=api,
+            source=CTGOV_BASELINE,
+            expr=f"({ctgov_named(new_names)})",
+            run=run,
+            batch=f"named-{run}",
+            data_timestamp=stamp,
+            page_size=page_size,
+        )
+        first_copy = {"named_first_copy": {"names": new_names, **first_copy}}
     last_stamp = (previous or {}).get("meta", {}).get("data_timestamp")
-    if last_stamp == stamp:
+    if last_stamp == stamp and not new_names:
         age = _days_since(str((previous or {}).get("ts")), now or utcnow())
         if age is None or age > CTGOV_STALE_DAYS:
             # Skipping is right over a weekend, but not for ever: then nothing is saved and nobody would notice.
             raise SourceError(
                 f"the registry reports no data refresh since {stamp}, for more than {CTGOV_STALE_DAYS} days"
             )
-        return {"skipped": "registry data not refreshed since the last run", "data_timestamp": stamp}
+        return {
+            "skipped": "registry data not refreshed since the last run",
+            "data_timestamp": stamp,
+            "named": list(named),
+        }
     if last_stamp:
         since = _stamp_date(last_stamp) - timedelta(days=CTGOV_LOOKBACK_DAYS)
     else:
@@ -382,7 +443,7 @@ def run_ctgov_updates(
             since = _stamp_date(base_stamp) - timedelta(days=CTGOV_LOOKBACK_DAYS)
         else:
             since = (today or utcnow().date()) - timedelta(days=CTGOV_FIRST_RUN_DAYS)
-    expr = f"{CTGOV_INDUSTRY} AND AREA[LastUpdatePostDate]RANGE[{since.isoformat()},MAX]"
+    expr = f"{ctgov_expr(named)} AND AREA[LastUpdatePostDate]RANGE[{since.isoformat()},MAX]"
     fetcher.sleep(CTGOV_PAUSE)
     summary = ctgov_pages(
         archive,
@@ -396,7 +457,14 @@ def run_ctgov_updates(
         page_size=page_size,
     )
     _require_same_stamp(archive, fetcher, api, run, stamp)
-    return {**summary, "since": since.isoformat(), "data_timestamp": stamp, "expr": expr}
+    return {
+        **summary,
+        "since": since.isoformat(),
+        "data_timestamp": stamp,
+        "expr": expr,
+        "named": list(named),
+        **first_copy,
+    }
 
 
 def run_ctgov_baseline(
@@ -461,7 +529,12 @@ def _batch_of(rec: dict[str, Any]) -> str | None:
 
 def _last_baseline_page(archive: Archive) -> dict[str, Any] | None:
     """The last stored page of the newest baseline, if that baseline still has pages to fetch."""
-    pages = [r for r in archive.records if r.get("source") == CTGOV_BASELINE and _batch_of(r)]
+    # A first copy of named sponsors is no baseline to resume: a broken one is simply redone by the next night.
+    pages = [
+        r
+        for r in archive.records
+        if r.get("source") == CTGOV_BASELINE and _batch_of(r) and not str(_batch_of(r)).startswith("named-")
+    ]
     if not pages:
         return None
     last = pages[-1]

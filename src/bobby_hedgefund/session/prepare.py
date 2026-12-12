@@ -13,10 +13,13 @@ sessions/<date>/
     company.md            who it is, its line of the universe list, what is new since the last session, and
                           its earlier filings that are in the folder for reference
     numbers.md            numbers worked out by script from saved prices (private; never to be copied into text)
-    trials.md             its linked trials (from the linking table) and the changes in their records
+    trials.md             its linked trials (from the linking table), the changes in their records, and for the
+                          companies that may be analysed the key facts of the trials that can still give news
     filings/<n>-<form>.txt   the new filings, and for companies that may be analysed its earlier ones, as plain text
     report.md             our own newest report on it, if there is one, with today's numbers for the filings
                           it cites
+    cash.md, calendar.md  for the companies that may be analysed, are held or covered: cash and burn from its
+                          quarterly reports, and its dates on our catalyst calendar (streams 4 and 5)
   screening/batch-01.md   a short digest per company with news; companies without news are not in it
   screening/no-news.txt   the companies without any new item: marked by this script, sent to no model
 ```
@@ -41,11 +44,14 @@ from typing import Any
 
 from ..archive.sec_filings import FILINGS_SOURCE
 from ..archive.store import iso, sha256_hex
+from ..filings import catalysts as calendar_rules
+from ..filings import derive, quarterly
 from ..filings import read as filings
 from ..funds.prices import PriceBook
 from ..funds.universe import Universe
 from ..funds.universe import load as load_universe
 from ..log import private
+from ..trials import records as trial_records
 from ..universe.inputs import InputError
 from ..universe.output import plain_cell, write_new
 from . import plaintext, select, sources
@@ -63,6 +69,9 @@ INSIDER_FORMS = ("3", "4", "5")
 # its filings of this many days before the cut-off are in its folder too, marked as earlier, never as news.
 EARLIER_DAYS = 90
 EARLIER_MOST = 30  # per company; event and periodic reports go before insider trades, newest first
+# Trial records (pilot report 2026-12, proposal 1): for a company that may be analysed, or is held or covered,
+# the key facts of the newest saved copy of its trials that can still give news, each with its own number.
+TRIAL_FACTS_MOST = 25  # per company; late phases and the nearest main completion date first
 # Columns of the universe list that say nothing about a price and nothing about the XBI fund's holdings.
 UNIVERSE_SHOWN = (
     ("exchanges", "exchange"),
@@ -528,6 +537,26 @@ def prepare(
             sha256=sha256_hex(linking_path.read_bytes()),
             in_folder="not as a file: each company's own lines are in companies/<number>/trials.md",
         )
+    facts_path, passed = sources.newest_admitted(
+        data_dir / "trial-records", "records.jsonl", "records-inputs.txt", times, cutoff
+    )
+    done.notes += passed
+    trial_facts = trial_records.read_snapshot(facts_path) if facts_path is not None else {}
+    if facts_path is None and linking_path is not None:
+        done.notes.append("no file of trial facts may be used at this cut-off: the trial files list numbers only")
+    money_path, money_lines, passed = derive.admitted(data_dir, derive.MONEY, times, cutoff)
+    done.notes += passed
+    calendar_path, calendar_lines, passed = derive.admitted(data_dir, derive.CALENDAR, times, cutoff)
+    done.notes += passed
+    if money_path is None or calendar_path is None:
+        done.notes.append("no file of cash figures or of catalyst dates may be used at this cut-off")
+    reports_of = derive.newest_reports(money_lines)
+    calendar_now = [e for e in calendar_rules.current([x for x in calendar_lines if x.get("kind") != "none"])]
+    from_calendar = {  # never a company that may not be named (the XBI-only ones)
+        cik: when
+        for cik, when in derive.calendar_dates(calendar_lines, cutoff.date(), select.CATALYST_DAYS).items()
+        if cik in wanted
+    }
     upper = iso(cutoff)
     earliest_change = iso(since - timedelta(days=LATE_FILING_DAYS))
     changes = unlinked = distrusted = 0
@@ -665,9 +694,9 @@ def prepare(
         universe=wanted,
         held_with_news=set(),
         flagged=[],
-        catalysts=catalysts or {},
+        catalysts=select.merge(catalysts or {}, from_calendar),
         last_report=last_report or {},
-        limit=len(catalysts or {}) + select.MOST,
+        limit=len(select.merge(catalysts or {}, from_calendar)) + select.MOST,
     )
     may_be_analysed = (set(with_news) | set(held or ()) | {cik for cik, _ in reachable}) & wanted
     earliest_earlier = (cutoff.date() - timedelta(days=EARLIER_DAYS)).isoformat()
@@ -699,6 +728,156 @@ def prepare(
     done.counts["earlier_filings"] = sum(map(len, earlier_lines.values()))
 
     # 5. the files
+    with_facts = (may_be_analysed | {cik for cik, path in report_of.items() if path is not None}) & wanted
+    facts_shown = facts_left_out = 0
+    trial_n: dict[tuple[int, str, str], int] = {}  # (company, trial, copy) -> its number in the list of inputs
+
+    def trial_reference(cik: int, e: dict[str, Any]) -> int | None:
+        """The number of the trial record copy a calendar date was read from: the copy shown in trials.md when it is
+        the same one, else a line of its own. None when that copy was not saved before the cut-off."""
+        key = (cik, str(e["nct"]), str(e.get("sha256")))
+        if key in trial_n:
+            return trial_n[key]
+        stored = first_stored.get(str(e.get("archive_path")))
+        if stored is None or stored >= upper:
+            return None
+        n = inputs.add(
+            kind="trial record copy",
+            cik=cik,
+            nct=e["nct"],
+            date=e.get("record_posted") or None,
+            link=trial_link(e["nct"]),
+            source="ClinicalTrials.gov record " + str(e["nct"]),
+            archive_path=e.get("archive_path"),
+            sha256=e.get("sha256"),
+            stored=stored,
+        )
+        trial_n[key] = n
+        return n
+
+    def reference(cik: int, line: dict[str, Any]) -> int | None:
+        """The number of a filing behind a figure or a date: its own number when it is in the folder today, or
+        a line of its own. None when the stored file was not saved before the cut-off."""
+        accession = str(line["accession"])
+        if accession in today_n[cik]:
+            return today_n[cik][accession]
+        stored = first_stored.get(str(line.get("archive_path")))
+        if stored is None or stored >= upper:
+            return None
+        n = inputs.add(
+            kind="sec filing (figures)",
+            cik=cik,
+            accession=accession,
+            form=line.get("form"),
+            date=line.get("filed"),
+            link=filing_link(cik, accession),
+            source=f"SEC filing {line.get('form')} (figures and sentences shown by our script)",
+            archive_path=line.get("archive_path"),
+            sha256=line.get("sha256"),
+            stored=stored,
+            in_folder=f"not as a file: what is used is in companies/{cik}/cash.md or calendar.md",
+        )
+        today_n[cik][accession] = n
+        return n
+
+    def cash_text(cik: int) -> str:
+        found = reports_of.get(cik, [])
+        if not found:
+            return "No quarterly or yearly report with tagged figures is stored for this company yet.\n"
+        head = [
+            "# Cash and burn",
+            "Worked out by script from the tagged figures of the company's own reports (stream 4). Our own numbers: "
+            "they may be used in a forecast or a thesis, with the report's number.",
+            "",
+        ]
+        n = reference(cik, found[0])
+        if n is None:
+            return "No quarterly or yearly report with tagged figures may be used for this company today.\n"
+        before = found[1] if len(found) > 1 else None
+        before_n = reference(cik, before) if before is not None else None
+        head.append(quarterly.block(found[0], n, cutoff.date(), before if before_n is not None else None, before_n))
+        return "\n".join(head) + "\n"
+
+    def calendar_text(cik: int) -> str:
+        today = cutoff.date()
+        mine = [e for e in calendar_now if int(e["cik"]) == cik and e["last"] >= today.isoformat()]
+        out = [
+            "# Our catalyst calendar",
+            "Dates taken by script from the company's filings and from the trial registry (stream 5), as the source "
+            "said them: not a forecast of ours. A period is shown as its first and last day. For each kind only the "
+            "newest filing that names such dates counts; an older one is replaced.",
+            "",
+        ]
+        if not mine:
+            return "\n".join([*out, "No date on our calendar for this company.", ""])
+        for e in sorted(mine, key=lambda e: (e["first"], e["kind"])):
+            when = e["first"] if e["first"] == e["last"] else f"{e['first']} to {e['last']}"
+            if e["kind"] == "final-phase trial":
+                n = trial_reference(cik, e)
+                if n is None:
+                    continue
+                cite = f" [{n}]"
+                size = f", {e['patients']} patients" if e.get("patients") else ""
+                kind_of_date = f" ({e['date_type']})" if e.get("date_type") else ""
+                out.append(
+                    f"- {when}{kind_of_date}: main completion of the final-phase trial {e['nct']}{cite} "
+                    f"(registry{size}): {e.get('title', '')}"
+                )
+                continue
+            n = reference(cik, e)
+            if n is None:
+                continue
+            label = "FDA decision date" if e["kind"] == "fda decision" else "data expected (company guidance)"
+            out.append(f'- {when}: {label}, from the {e["form"]} filed {e["filed"]} [{n}]: "{e["sentence"]}"')
+        return "\n".join(out) + "\n"
+
+    def facts_text(cik: int) -> str:
+        """The key facts of the company's trials that can still give news, each a source of its own."""
+        nonlocal facts_shown, facts_left_out
+        numbers_of = [nct for row in linked_rows.get(cik, []) for nct in row["trial_numbers"].split()]
+        found = []
+        for nct in dict.fromkeys(numbers_of):
+            rec = trial_facts.get(nct)
+            if rec is None or not trial_records.is_current(rec, cutoff.date().isoformat()):
+                continue
+            # The file's own time is not taken on trust: the page must be in the saved-files list, before the
+            # cut-off.
+            stored = first_stored.get(str(rec.get("archive_path")))
+            if stored is None or stored >= upper or (str(rec.get("archive_path")), str(rec.get("sha256"))) not in times:
+                facts_left_out += 1
+                continue
+            found.append((rec, stored))
+        found.sort(key=lambda pair: trial_records.rank(pair[0]))
+        if not found:
+            return ""
+        out = [
+            "",
+            "## Key facts of its trials that can still give news",
+            "Running trials, and trials whose main completion date lies in the last two years or later. From the "
+            "newest copy of each record saved before the data cut-off; source: ClinicalTrials.gov (U.S. National "
+            "Library of Medicine), as posted on the date given. The headings and the order are ours; the titles, "
+            "goals and summaries are the registry's own words, cut to length.",
+        ]
+        for rec, stored in found[:TRIAL_FACTS_MOST]:
+            n = inputs.add(
+                kind="trial record copy",
+                cik=cik,
+                nct=rec["nct"],
+                date=rec.get("last_update_posted") or None,
+                link=trial_link(rec["nct"]),
+                source="ClinicalTrials.gov record " + rec["nct"],
+                archive_path=rec["archive_path"],
+                sha256=rec["sha256"],
+                stored=stored,
+            )
+            out += ["", trial_records.block(rec, n)]
+            trial_n[(cik, rec["nct"], rec["sha256"])] = n
+            facts_shown += 1
+        if len(found) > TRIAL_FACTS_MOST:
+            rest = [rec["nct"] for rec, _ in found[TRIAL_FACTS_MOST:]]
+            out += ["", f"{len(rest)} more such trial(s), not shown here (in the list below): {', '.join(rest)}"]
+        return "\n".join(out) + "\n"
+
     for cik in companies:
         company = universe.companies[cik]
         base = folder / "companies" / str(cik)
@@ -729,9 +908,14 @@ def prepare(
             trials = "Changes in its trial records since the last session:\n" + listed_changes
         else:
             trials = "No change in its linked trial records since the last session.\n"
+        if linking is not None and cik in with_facts:
+            trials += veil(facts_text(cik))
         if linking is not None:
             trials += "\n" + veil(linked_trials_text(linked_rows.get(cik, []), n_linking))
         write_new(base / "trials.md", trials)
+        if cik in with_facts:
+            write_new(base / "cash.md", veil(cash_text(cik)))
+            write_new(base / "calendar.md", veil(calendar_text(cik)))
         for name, text in files[cik]:
             write_new(base / name, text)
         report = report_of[cik]
@@ -748,6 +932,9 @@ def prepare(
             part.append(f"Files: companies/{cik}/")
             part.append("")
         write_new(folder / "screening" / f"batch-{number:02d}.md", "\n".join(part))
+    done.counts |= {"trial_facts_shown": facts_shown, "trial_facts_not_confirmed": facts_left_out}
+    if facts_left_out:
+        done.notes.append(f"{facts_left_out} trial fact(s) name a page the saved-files list does not confirm; left out")
     quiet = [cik for cik in companies if cik not in set(with_news)]
     write_new(folder / "screening" / "no-news.txt", "".join(f"{cik}\n" for cik in quiet))
     text = inputs.text()
@@ -773,6 +960,13 @@ def prepare(
         "inputs_sha256": done.inputs_sha256,
         "with_news": with_news,
         "results_news": sorted(cik for cik in companies if any(item.results_news for item in items[cik])),
+        "derived_files": {
+            "money": money_path.name if money_path is not None else None,
+            "calendar": calendar_path.name if calendar_path is not None else None,
+        },
+        "catalysts_from_calendar": {
+            str(cik): when.isoformat() for cik, when in sorted(from_calendar.items()) if cik in wanted
+        },
         "counts": done.counts,
         "notes": done.notes,
     }

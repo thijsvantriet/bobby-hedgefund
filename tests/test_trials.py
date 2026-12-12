@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from bobby_hedgefund.archive.store import Archive
-from bobby_hedgefund.trials import changes, cli
+from bobby_hedgefund.trials import changes, cli, records
 
 
 def study(nct: str = "NCT001", **over) -> dict:
@@ -176,3 +176,66 @@ def test_without_trial_records_or_with_a_damaged_file_nothing_is_written(tmp_pat
     stored.write_bytes(b"changed")
     assert cli.main(["changes"]) == 1 and "fingerprint" in capsys.readouterr().out
     assert not (tmp_path / "data" / "trial-changes").exists()
+
+
+# ---------------------------------------------------------------- key facts of the linked trials (records.py)
+
+
+def linking(root: Path, rows: str) -> None:
+    folder = root.parent / "linking"
+    folder.mkdir(parents=True, exist_ok=True)
+    head = "cik,company,sponsor_name,relation,trials,as_lead,trial_numbers\n"
+    (folder / "2026-11-20_linking.csv").write_text(head + rows)
+
+
+def test_the_key_facts_keep_no_people_and_cut_long_text() -> None:
+    rich = study(summary="word " * 400)
+    rich["protocolSection"]["contactsLocationsModule"] = {
+        "centralContacts": [{"name": "Invented Person", "phone": "555-0100"}]
+    }
+    rich["protocolSection"]["identificationModule"]["briefTitle"] = "A Study of Drug X"
+    nct, found, posted = records.facts(rich)
+    assert nct == "NCT001" and posted == "2026-11-01"
+    assert "Invented" not in json.dumps(found) and "555-0100" not in json.dumps(found)
+    assert len(found["summary"]) <= records.SUMMARY_CHARS and found["summary"].endswith("...")
+    assert found["phases"] == ["PHASE3"] and found["primary_outcomes"][0]["measure"] == "Overall survival"
+    text = records.block({**found, "archive_path": "p", "saved": "t", "sha256": "s"}, 7)
+    assert text.startswith("### NCT001 [7]: A Study of Drug X") and "Phase 3; status recruiting" in text
+    assert "Main goal: Overall survival (time frame: 24 months)" in text
+
+
+def test_only_linked_trials_are_kept_and_an_older_copy_saved_later_does_not_replace_a_newer_one() -> None:
+    keeper = records.RecordKeeper({"NCT001"})
+    keeper.add(study(posted="2026-11-10", pcd="2028-01"), "f1", "t1", "s1")
+    keeper.add(study(posted="2026-11-01"), "f2", "t2", "s2")  # older version, saved later
+    keeper.add(study("NCT002"), "f3", "t3", "s3")  # not linked
+    keeper.add({"protocolSection": {}}, "f4", "t4", "s4")  # unreadable: left to the change finder
+    assert list(keeper.kept) == ["NCT001"]
+    assert keeper.kept["NCT001"]["archive_path"] == "f1" and keeper.kept["NCT001"]["sha256"] == "s1"
+
+
+def test_which_trials_can_still_give_news() -> None:
+    today = "2027-02-03"
+    assert records.is_current({"overall_status": "RECRUITING"}, today)
+    old = {"overall_status": "COMPLETED", "primary_completion_date": {"date": "2024-12-31"}}
+    assert not records.is_current(old, today)
+    recent = {"overall_status": "COMPLETED", "primary_completion_date": {"date": "2025-02"}}
+    assert records.is_current(recent, today)
+    assert not records.is_current({"overall_status": "WITHDRAWN"}, today)
+
+
+def test_the_nightly_run_writes_the_facts_of_linked_trials_only_when_they_changed(root: Path, capsys) -> None:
+    linking(root, "1,Alpha,Alpha Therapeutics,yes,2,2,NCT001 NCT003\n")
+    assert cli.main(["changes"]) == 0
+    folder, today = root.parent / "trial-records", date.today().isoformat()
+    kept = records.read_snapshot(folder / f"{today}_records.jsonl")
+    assert sorted(kept) == ["NCT001", "NCT003"]
+    assert kept["NCT001"]["primary_completion_date"]["date"] == "2028-01"  # the newer copy
+    assert kept["NCT001"]["archive_path"].startswith("raw/ctgov-updates/")
+    inputs = (folder / f"{today}_records-inputs.txt").read_text()
+    assert "\n# made: " in inputs and "# trial numbers from: 2026-11-20_linking.csv sha256 " in inputs
+    assert inputs.count("raw/ctgov-") == 3
+    assert "trial records: 2 written" in capsys.readouterr().out
+    assert cli.main(["records"]) == 0  # by hand, nothing changed
+    assert "no file written" in capsys.readouterr().out
+    assert sorted(p.name for p in folder.iterdir()) == [f"{today}_records-inputs.txt", f"{today}_records.jsonl"]

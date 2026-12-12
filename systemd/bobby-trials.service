@@ -1,15 +1,17 @@
 [Unit]
-Description=Bobby Hedgefund: changes in archived trial records (~/projects/bobby-hedgefund)
+Description=Bobby Hedgefund: trial-record changes, key facts of linked trials, cash figures and catalyst calendar (~/projects/bobby-hedgefund)
 OnFailure=bobby-trials-alert.service
 
 [Service]
 Type=oneshot
 # Reads the archive only; downloads nothing. Runs the copy of the program that systemd/install.sh installed.
-ExecStart=%h/.local/bin/bobby-trials changes
+# Then streams 4 and 5 (cash from quarterly reports, our catalyst calendar), which read the key facts just made.
+# Both always run; the service fails (and the alert goes) when either failed.
+ExecStart=/bin/bash -c '%h/.local/bin/bobby-trials changes; a=$?; %h/.local/bin/bobby-filings derive; b=$?; echo "trial changes: exit $a; cash and calendar: exit $b"; [ "$a" -eq 0 ] && [ "$b" -eq 0 ]'
 UMask=0077
 Nice=10
 IOSchedulingClass=idle
 MemoryHigh=2G
 MemoryMax=3G
-# A run takes a few minutes (it re-reads every archived trial page).
+# A run takes a few minutes (it re-reads every archived trial page; the filings only when new).
 TimeoutStartSec=1h

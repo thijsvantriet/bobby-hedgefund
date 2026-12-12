@@ -1,4 +1,5 @@
-"""Command line for stored filings: `bobby-filings recent`. Reads the archive; no network, nothing written."""
+"""Command line for stored filings: `bobby-filings recent` (reads only) and `bobby-filings derive` (nightly: the cash
+figures of the quarterly reports and the catalyst calendar, streams 4 and 5). No network."""
 
 from __future__ import annotations
 
@@ -10,7 +11,8 @@ from ..archive.cli import archive_root, data_dir
 from ..archive.sec_filings import FILINGS_SOURCE
 from ..universe import current
 from ..universe.inputs import InputError, Inputs
-from . import read
+from ..universe.output import OutputError
+from . import derive, read
 
 
 def _detail(form: str, body: bytes) -> str:
@@ -54,6 +56,13 @@ def cmd_recent(args: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
+def cmd_derive(_: argparse.Namespace) -> int:
+    out = derive.derive(data_dir(), date.today())
+    for line in out:
+        print(line)
+    return 1 if any("could not be read" in line for line in out) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bobby-filings", description="Look at stored SEC filings. No downloads.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -61,10 +70,13 @@ def main(argv: list[str] | None = None) -> int:
     p_recent.add_argument("--days", type=int, default=7)
     p_recent.add_argument("--form", help="only this form type, for example 8-K or 4")
     p_recent.set_defaults(func=cmd_recent)
+    sub.add_parser(
+        "derive", help="nightly: cash and burn from the quarterly reports, and the catalyst calendar (private files)"
+    ).set_defaults(func=cmd_derive)
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except InputError as exc:
+    except (InputError, OutputError) as exc:
         print(f"NOT DONE: {exc}")
         return 1
     except OSError as exc:

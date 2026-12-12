@@ -104,7 +104,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     slow = [g for g in sources.FILE_GROUPS if g.pause >= 60]
     for group in quick:
         jobs[group.source] = lambda a, f, r, g=group: sources.run_file_group(a, f, g, r)
-    jobs[sources.CTGOV_UPDATES] = lambda a, f, r: sources.run_ctgov_updates(a, f, r, api=sources.CTGOV_API)
+    jobs[sources.CTGOV_UPDATES] = lambda a, f, r: sources.run_ctgov_updates(
+        a, f, r, api=sources.CTGOV_API, named=sources.read_named(data_dir() / "linking" / sources.NAMED_FILE)
+    )
     for group in slow:
         jobs[group.source] = lambda a, f, r, g=group: sources.run_file_group(a, f, g, r)
     # Last: the filings of the universe's companies. A few hundred requests, with a fetcher of its own, and

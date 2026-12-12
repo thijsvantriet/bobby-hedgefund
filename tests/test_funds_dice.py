@@ -194,13 +194,20 @@ def test_without_its_inputs_the_rules_fund_holds_nothing_and_says_why(tmp_path: 
     assert "rules: 0 companies chosen, 0 orders" in out and "dice: drawn for 2027-02 from 2 covered companies" in out
     log = Log.for_mode("pilot")
     draw = next(e for e in log.entries() if e.kind == "rules_draw")
-    assert draw.record["chosen"] == [] and "not built" in draw.record["why_empty"]
+    assert draw.record["chosen"] == [] and "streams 4 and 5" in draw.record["why_empty"]
     dice_draw = next(e for e in log.entries() if e.kind == "dice_draw")
     assert dice_draw.record["covered"] == [101, 102]  # the company that is there through the XBI fund only is left out
-    # With inputs the fund orders its equal parts, as ordinary decisions that point to the draw.
-    (data / "pilot" / "rules").mkdir()
-    inputs = {"companies": [{"cik": 101, "months_of_cash": 24, "catalyst": "2027-04-01", "kind": "fda decision"}]}
-    (data / "pilot" / "rules" / "2027-03-01_rules-inputs.json").write_text(json.dumps(inputs))
+    # With the files of streams 4 and 5 the fund orders its equal parts, as ordinary decisions that point to the
+    # draw. These are written by hand here, with nothing listed from the archive (test_filings_derived makes them).
+    report = {"cik": 101, "accession": "a1", "form": "10-Q", "filed": "2027-01-10", "period_end": "2026-12-31",
+              "cash": 100_000_000_00, "short_term_investments": 0, "long_term_investments": 0,
+              "operating_cash_flow": -12_000_000_00, "operating_days": 365}  # fmt: skip
+    entry = {"cik": 101, "kind": "fda decision", "first": "2027-04-01", "last": "2027-04-01", "filed": "2027-01-10",
+             "accession": "a2"}  # fmt: skip
+    for folder, ending, line in (("money", "reports", report), ("calendar", "calendar", entry)):
+        (data / folder).mkdir()
+        (data / folder / f"2027-01-20_{ending}.jsonl").write_text(json.dumps(line) + "\n")
+        (data / folder / f"2027-01-20_{ending}-inputs.txt").write_text("# made: 2027-01-20T12:00:00Z\n")
     assert cli.main(["draw", "--day", "2027-03-01", "--cutoff", "2027-02-03T00:00:00Z"]) == 0
     decision = [e for e in log.entries() if e.kind == "decision"][-1]
     assert (

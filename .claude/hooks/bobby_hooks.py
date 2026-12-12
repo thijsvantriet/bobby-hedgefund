@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks that Claude Code runs by itself during a Bobby Hedgefund round (docs/decisions/0003 point 3, 0009 point 3).
 
-One file, six checks, chosen by the first argument:
+One file, seven checks, chosen by the first argument:
 
     fence          named in every Bobby agent file: the agent may read only inside the session folder
     agent-start    before an agent is started: only with a prepared task text, once, with the right agent
@@ -9,6 +9,8 @@ One file, six checks, chosen by the first argument:
     hands-off      before an agent is messaged or stopped: not while a round is active
     round-commands before a command line is run: during a round only the round's own commands
     session-start  notes how a session began (new, cleared, resumed), for the fresh-session check
+    not-in-plan    when the owner submits a prompt: `/bobbyhedgefund-day` is refused in plan mode, before its first
+                   step runs, so no round and no restart is used up (pilot report 2026-12, proposal 4)
 
 Each reads Claude Code's description of the event from standard input. A refusal is exit code 2 with the reason
 on standard error; anything else is exit code 0. (Claude Code blocks a tool only on exit code 2.)
@@ -320,6 +322,21 @@ def session_start(event: dict) -> tuple[int, str]:
     return 0, ""
 
 
+DAY_COMMAND = "/bobbyhedgefund-day"
+
+
+def not_in_plan(event: dict) -> tuple[int, str]:
+    """The round's command in plan mode would run its first step and then stall: plan mode blocks every command
+    after it (2026-12-02). Refused before anything runs. Any other prompt, or a mode that is not given, passes."""
+    prompt = str(event.get("prompt") or "").strip()
+    if event.get("permission_mode") != "plan" or not (prompt == DAY_COMMAND or prompt.startswith(DAY_COMMAND + " ")):
+        return 0, ""
+    return 2, (
+        "Not started: this session is in plan mode, and the round cannot run its commands in plan mode. Nothing "
+        "was done and no round was used up. Switch plan mode off with Shift+Tab, then type /bobbyhedgefund-day again."
+    )
+
+
 CHECKS = {
     "fence": fence,
     "agent-start": agent_start,
@@ -327,6 +344,7 @@ CHECKS = {
     "hands-off": hands_off,
     "round-commands": round_commands,
     "session-start": session_start,
+    "not-in-plan": not_in_plan,
 }
 
 

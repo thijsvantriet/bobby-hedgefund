@@ -247,7 +247,7 @@ row (then the address is wrong, not the companies), and names with line breaks o
 ## Update 2026-11-20: who judges the review sheet
 
 **What changed.** The record gave the whole review sheet to the owner. On opening it the owner pointed out that the
-job asks for a judgement about 221 companies he does not know, so a yes from him would check nothing. From now on:
+job asks for a judgement about 221 companies the owner does not know, so a yes from him would check nothing. From now on:
 - Claude gathers the evidence for every line and decides the lines it is sure about. The evidence is what the
   archived trial records say about the sponsor name (its drugs, conditions, countries, years, and the lead sponsor
   where the name is a collaborator), compared with the company's names and former names from the SEC.
@@ -298,3 +298,30 @@ fact a different, later company.
 Not verified: the SEC pages that describe the industry codes and the share-count figure were not fetched (their
 limits above come from the earlier research and general knowledge, and are checked on the first run); whether the
 registry assigns the sponsor class itself or takes it from the sponsor.
+
+## Update 2026-12-12: the check for missed names (step 5)
+
+**What was done.** Not the random draw of 20 of step 5, but a check of all 204 companies of the universe, in three
+parts (counts only; the files are private):
+1. **The 7 companies without any linked trial** (pilot report, fault 10), searched by hand in the archive and on
+   ClinicalTrials.gov by company name, former names and drug names. Found: names the matching missed for 3 of them
+   (a subsidiary in another country, a subsidiary and former name of a large group, and one company that entered
+   the universe after the first matching run); for 1 company all its own trials are classed OTHER by the registry
+   and so were never archived (record 0001, update 2026-12-12); 3 companies have no trial in the registry under
+   any name we could find (a young company, a company that sells medicines without running trials of its own, and
+   one that renamed itself after a merger).
+2. **A survey of all 204 companies on ClinicalTrials.gov** for sponsor names like the company's that the registry
+   classes as other than industry (one request per company). Found: 8 such names of 7 companies whose trials were
+   not in the archive (1 with the company's own trials, the others collaborations led by hospitals).
+3. **The matching (step 3) re-run** on the sponsor names of 2026-12-12: 2 new strong suggestions, both right.
+
+**Decisions.** 20 new lines in `decisions.jsonl`, all made by Claude and marked "Claude 2026-12-12" with the
+evidence (a subsidiary named in the company's own report, an identical name, a former name). One case was not
+clear and went to the owner: whether a separately listed company that the universe company owns for the most part
+and includes in its own results counts as its subsidiary for the linking table. The owner said yes (2026-12-12, as
+recommended): its two sponsor names are linked as "parent or subsidiary".
+
+**What this says about the matching.** Of the 204 companies, 7 had no link at all; for 3 of them a name was
+missed. The registry's class "industry" was the larger blind spot: it hid one company's own trials completely.
+Trials run by a partner under the partner's name are still missing (step 7, drug names), and stay a known gap.
+

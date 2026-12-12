@@ -7,8 +7,8 @@ number n (1 to 1,000) every covered company gets the SHA-256 of the text
     <starting number> line-feed <month as YYYY-MM> line-feed <n> line-feed <SEC company number>
 
 and the fund holds the 20 companies with the lowest fingerprints (a tie goes to the lower company number). With
-fewer than 20 covered companies a fund holds them all at 5% each and keeps the rest in cash (provisional until
-record 0010 fixes the exact rules). The starting number is logged before the first covered list exists.
+fewer than 20 covered companies a fund holds them all at 5% each and keeps the rest in cash (record 0010,
+point 4). The starting number is logged before the first covered list exists.
 
 The public log holds the starting number and each month's draw (the month, the covered list, the rule version),
 not a line for each of the funds' trades. Their orders and fills are facts in private files whose fingerprints
@@ -37,7 +37,7 @@ from .book import Booker, apply_effect, same_ticker, split_effect, takeover_effe
 from .engine import Closed, Fill, Fund, Order
 from .events import SHARE_TAKEOVER
 
-RULE_VERSION = "dice-2026-11-18-provisional"  # until record 0010 fixes the exact rules
+RULE_VERSION = "dice-0010-2026-12-12"  # record 0010, point 4
 FUNDS = 1000
 PER_FUND = 20
 NAME = "dice"

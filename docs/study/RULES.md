@@ -1,6 +1,6 @@
 # The historical study: rules, written down before any outcome is looked at
 
-Date: 2026-11-18. Status: **proposed** (drafted by Claude; nothing is downloaded or analysed until the owner says yes).
+Date: 2026-11-18. Status: **accepted** by the owner on 2026-12-12, as drafted (section 8). Drafted by Claude.
 Why this document exists: `docs/SPEC.md`, section 6 ("The historical study") and `docs/research/CASE-FORENSICS.md`,
 section 7. The spec limits the study to **two weeks of work**.
 
@@ -100,3 +100,7 @@ What fails or disappoints is published too.
 3. **The check of 30 labels** is about half an hour of your time. Fine?
 4. **The move figures stay private** (they are computed from prices). The public report then holds the base rates
    and the method only. Fine?
+
+**Owner's answers (2026-12-12): go ahead with the rules as drafted.** That is: (1) yes to these rules; (2) start
+with the single December 2024 AACT copy; (3) the owner checks the 30 labels by hand; (4) the move figures stay
+private, and the public report holds the base rates and the method only.

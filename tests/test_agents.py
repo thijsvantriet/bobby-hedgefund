@@ -155,7 +155,8 @@ def test_the_marker_and_the_checks_agree_on_what_an_active_round_is(tmp_path: Pa
 
 def test_the_project_settings_name_only_checks_that_exist_and_never_touch_reading() -> None:
     settings = json.loads((REPO / ".claude" / "settings.json").read_text())
-    assert set(settings) == {"hooks", "statusLine"} and set(settings["hooks"]) == {"SessionStart", "PreToolUse"}
+    assert set(settings) == {"hooks", "statusLine"}
+    assert set(settings["hooks"]) == {"SessionStart", "PreToolUse", "UserPromptSubmit"}
     # The status line only shows and saves the usage figures (README, "The daily round"); it is no check.
     assert settings["statusLine"] == {
         "type": "command",
@@ -164,7 +165,7 @@ def test_the_project_settings_name_only_checks_that_exist_and_never_touch_readin
     commands = [h["command"] for group in settings["hooks"].values() for entry in group for h in entry["hooks"]]
     names = [c.rsplit(" ", 1)[1] for c in commands]
     # The fence is named in the agent files only.
-    assert sorted(names) == ["agent-start", "hands-off", "no-edits", "round-commands", "session-start"]
+    assert sorted(names) == ["agent-start", "hands-off", "no-edits", "not-in-plan", "round-commands", "session-start"]
     assert all(c.startswith('python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/bobby_hooks.py" ') for c in commands)
     source = HOOKS.read_text()
     assert all(f'"{name}"' in source for name in names)
@@ -607,3 +608,19 @@ def test_a_section_with_forecasts_and_resolved_ones() -> None:
     del bare["sources"]
     with pytest.raises(answers.AnswerError, match="'sources' is missing"):
         answers.parse(wrap(bare), "section")
+
+
+def test_the_round_command_is_refused_in_plan_mode_before_anything_runs(tmp_path: Path) -> None:
+    """Pilot, 2026-12-02: opened in plan mode, the round ran its first step and then could not go on."""
+    plan = {"hook_event_name": "UserPromptSubmit", "permission_mode": "plan", "session_id": "s"}
+    code, why = hook("not-in-plan", {**plan, "prompt": "/bobbyhedgefund-day"}, tmp_path)
+    assert code == 2 and "plan mode" in why and "Shift+Tab" in why and "no round was used up" in why
+    assert hook("not-in-plan", {**plan, "prompt": "  /bobbyhedgefund-day  "}, tmp_path)[0] == 2
+    assert hook("not-in-plan", {**plan, "prompt": "/bobbyhedgefund-day extra"}, tmp_path)[0] == 2
+    # Anything else passes: another prompt in plan mode, the command in any other mode or with no mode given.
+    assert hook("not-in-plan", {**plan, "prompt": "plan the next stream"}, tmp_path) == (0, "")
+    assert hook("not-in-plan", {**plan, "prompt": "/bobbyhedgefund-dayx"}, tmp_path) == (0, "")
+    for mode in ("default", "acceptEdits", "auto", None):
+        event = {**plan, "permission_mode": mode, "prompt": "/bobbyhedgefund-day"}
+        assert hook("not-in-plan", event, tmp_path) == (0, ""), mode
+    assert hook("not-in-plan", "garbage", tmp_path) == (0, "")

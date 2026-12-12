@@ -404,7 +404,7 @@ KINDS: dict[str, Check] = {
     "day_booked": _kind({"day": day, "rule_version": text(40), "values": sealed("price")}),
     "rules_draw": _kind(
         {"month": month, "chosen": many(whole(1), 0, 20), "rule_version": text(40)},
-        {"why_empty": text(600)},
+        {"why_empty": text(600), "inputs": text(200)},
     ),
 }
 
