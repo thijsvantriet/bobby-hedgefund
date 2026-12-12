@@ -176,7 +176,7 @@ The plan is docs/SPEC.md ("Order of work"). In short:
    folders (proposal 1, the information the agents missed most); (b) refuse to start a round in plan mode
    (proposal 4); (c) the by-hand check of missed sponsor names, starting with the 7 companies that have no linked
    trials (Rezolute first: a fund holds it); (d) streams 4 and 5 and record 0010 (point 4); ~~(a) to (d)~~
-   (built 2026-12-12; records 0010 and 0011 wait for the owner's merge); (e) publishing for real (the round now
+   (built 2026-12-12; merged in PR #36, records 0010 and 0011 accepted); (e) publishing for real (the round now
    refuses it outside the pilot) and fewer sealed company figures on the day page (proposal 5).
    ~~Open before the pilot: the rule on `main` that refuses rewriting (record 0004), and a way to read the usage
    percentages~~ (done 2026-11-21: the ruleset is on and tested; the usage figures come from the project's own

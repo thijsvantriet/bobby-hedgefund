@@ -1,6 +1,6 @@
 # 0010. Scoring, the exact rules of the Rules and Dice funds, and the registry-edit measure
 Date: 2026-12-12
-Status: proposed (accepted when the owner merges it)
+Status: accepted (owner, 2026-12-12, by merging PR #36)
 
 ## Context
 The spec fixes what counts as the result before the funds start (`docs/SPEC.md`, section 4, "What counts as the

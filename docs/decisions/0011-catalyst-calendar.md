@@ -1,6 +1,6 @@
 # 0011. Catalyst calendar: made by script from filings and the trial registry
 Date: 2026-12-12
-Status: proposed (accepted when the owner merges it)
+Status: accepted (owner, 2026-12-12, by merging PR #36)
 
 ## Context
 The funds are organised around catalysts: an expected trial result or an FDA decision that can move a share price
