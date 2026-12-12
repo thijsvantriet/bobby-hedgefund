@@ -622,7 +622,10 @@ def analysts(rnd: Round, now: datetime | None = None) -> list[str]:
         universe=buyable(rnd, universe),
         held_with_news=held & set(stored["with_news"]),
         flagged=yes,
-        catalysts=select.calendar_from_forecasts(entries, rnd.day),
+        catalysts=select.merge(
+            select.calendar_from_forecasts(entries, rnd.day),
+            {int(k): date.fromisoformat(v) for k, v in (stored.get("catalysts_from_calendar") or {}).items()},
+        ),
         last_report=last_reports(rnd.root),
         limit=limit,
     )
@@ -634,9 +637,9 @@ def analysts(rnd: Round, now: datetime | None = None) -> list[str]:
         base = [
             f"Company: {company.name} ({company.ticker}), SEC company number {cik}.",
             f"Its files are in {folder}: company.md (what is new, and which filings are earlier ones), numbers.md "
-            "(private), trials.md (its linked trials, their changes and the key facts of the running ones), the folder "
-            "filings/ (new and earlier "
-            "filings as plain text) and report.md (our own last report, if there is one).",
+            "(private), trials.md (its linked trials, their changes and the key facts of the running ones), cash.md "
+            "(cash and burn from its reports), calendar.md (its dates on our catalyst calendar), the folder "
+            "filings/ (new and earlier filings as plain text) and report.md (our own last report, if there is one).",
             "Every file in that folder, by its full path (you do not need to search for them):",
             *[f"- {path}" for path in sorted(folder.rglob("*")) if path.is_file()],
             f"The numbered list of sources is {rnd.session_dir / 'inputs.jsonl'}.",
@@ -793,7 +796,8 @@ def managers(rnd: Round, now: datetime | None = None) -> list[str]:
                 ]
                 or ["- none"]
             ),
-            f"A company's own files are in {rnd.session_dir / 'companies'}/<SEC number>/.",
+            f"A company's own files are in {rnd.session_dir / 'companies'}/<SEC number>/ (among them cash.md: cash "
+            "and burn from its reports, and calendar.md: its dates on our catalyst calendar).",
             f"The numbered list of sources is {rnd.session_dir / 'inputs.jsonl'}.",
             "Decide what the fund does today.",
         ]

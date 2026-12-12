@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ..archive.cli import archive_root, data_dir
 from ..archive.store import iso, sha256_hex, utcnow
+from ..session import sources
 from ..universe.inputs import InputError, Inputs
 from ..universe.output import OutputError, free_label, write_new
 from ..universe.read_sec import ReadError
@@ -39,7 +40,7 @@ def write_records(inputs: Inputs, keeper: records.RecordKeeper, linking_files: l
     text = keeper.text()
     written = sorted(p for p in folder.glob("*_records.jsonl") if not p.name.startswith(".")) if folder.is_dir() else []
     if written:
-        newest = max(written, key=lambda p: (p.stat().st_mtime, p.name))
+        newest = max(written, key=lambda p: sources.label_key(p, "records.jsonl"))  # by label, as the cut-off rules
         if newest.read_text(encoding="utf-8") == text:
             return f"trial records: the same as in {newest.name}; no file written"
     label = free_label(date.today(), [(folder, "records.jsonl"), (folder, "records-inputs.txt")])
@@ -132,11 +133,11 @@ def cmd_changes(_: argparse.Namespace) -> int:
         for study in studies:
             try:
                 found = finder.add(study, str(rec["path"]), str(rec.get("ts") or ""))
+                if isinstance(study, dict):
+                    keeper.add(study, str(rec["path"]), str(rec.get("ts") or ""), str(rec.get("sha256") or ""))
             except (KeyError, TypeError, AttributeError):
                 bad += 1  # a record without a trial number or with an unexpected layout: counted, not guessed at
                 continue
-            if isinstance(study, dict):
-                keeper.add(study, str(rec["path"]), str(rec.get("ts") or ""), str(rec.get("sha256") or ""))
             for line in found:
                 total += 1
                 if (line["nct"], line["field"], line["new_file"]) in already:

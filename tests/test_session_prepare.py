@@ -668,7 +668,10 @@ def test_the_order_of_deep_analysis() -> None:
     assert set(ciks[:2]) == {3, 7} and ciks[2:4] == [12, 30] and ciks[4:6] == [21, 20]  # 99 is not in the universe
     assert set(ciks[6:8]) == {33, 34} and len(ciks) == len(set(ciks)) == 40
     assert chosen[0][1] == "a fund holds it and there is news" and chosen[2][1] == "the screening flagged it"
-    assert chosen[4][1] == "a catalyst within 60 days (our nearest open forecast for it is dated 2027-02-10)"
+    assert (
+        chosen[4][1]
+        == "a catalyst within 60 days (the nearest date on our calendar or of an open forecast: 2027-02-10)"
+    )
     assert chosen[6][1] == "rotation: no report yet"
     four = select.deep_order(universe=universe, held_with_news=set(), flagged=[], catalysts={}, last_report={})
     assert len(four) == select.MOST == 4 and [c for c, _ in four] == order[:4]
@@ -800,3 +803,27 @@ def test_no_market_value_of_today_after_a_split_since_the_share_count(tmp_path: 
         store_day(data / "prices", day, prices)
     numbers = (run(data).folder / "companies" / "101" / "numbers.md").read_text()
     assert "Market value now: not worked out: the shares were split since the share count" in numbers
+
+
+def test_cash_and_calendar_files_come_from_the_nightly_files_each_figure_with_its_report(data: Path) -> None:
+    from test_filings_derived import eight_k, store, ten_q, trial_files
+
+    from bobby_hedgefund.filings import derive
+
+    store(data, 101, ten_q(), "10-Q", "2026-11-10")
+    store(data, 101, eight_k(), "8-K", "2026-11-12")
+    store(data, HIDDEN[0], eight_k("0000000105-27-000002"), "8-K", "2026-11-12")  # in through the XBI fund only
+    trial_files(data)
+    derive.derive(data, date(2027, 1, 21))
+    done = run(data, held={101})
+    folder = done.folder / "companies" / "101"
+    lines = [json.loads(x) for x in (done.folder / "inputs.jsonl").read_text().splitlines()]
+    numbers = {x["accession"]: x["n"] for x in lines if x.get("accession")}
+    cash, calendar = (folder / "cash.md").read_text(), (folder / "calendar.md").read_text()
+    assert f"[{numbers['0000000101-27-000001']}]" in cash and "$90.0 million" in cash
+    assert f"FDA decision date, from the 8-K filed 2026-11-12 [{numbers['0000000101-27-000002']}]" in calendar
+    assert "2027-07-01 to 2027-12-31: data expected" in calendar and "NCT09000001" in calendar
+    stored = json.loads((done.folder / "session.json").read_text())
+    assert stored["catalysts_from_calendar"] == {"101": "2027-03-15"}  # never the company that may not be named
+    assert "105" not in (done.folder / "session.json").read_text()
+    assert stored["derived_files"]["calendar"].endswith("_calendar.jsonl")

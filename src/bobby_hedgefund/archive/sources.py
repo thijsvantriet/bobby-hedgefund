@@ -236,6 +236,7 @@ CTGOV_INDUSTRY = "(AREA[LeadSponsorClass]INDUSTRY OR AREA[CollaboratorClass]INDU
 # a one-time full copy of its trials first.
 NAMED_FILE = "sponsor-names-not-industry.txt"
 CTGOV_NAMED_MOST = 40  # names in one query; the address must stay short
+CTGOV_NAMED_CHARS = 4000  # the names' part of the query, so the whole address stays well under 8 KB
 CTGOV_PAGE_SIZE = 1000  # the largest page the API gives
 CTGOV_PAUSE = 2.0  # robots.txt of the site asks for at least 1 second between requests
 CTGOV_LOOKBACK_DAYS = 1
@@ -254,12 +255,12 @@ def read_named(path: Path) -> list[str]:
         name = " ".join(raw.split())
         if not name or name.startswith("#"):
             continue
-        if any(c in name for c in '"[]()\\') or len(name) > 120:
+        if any(c in name for c in '"[]()\\') or len(name) > 80:
             raise SourceError(f"{path.name}: a name that cannot be put in a query: {name[:60]!r}")
         if name not in names:
             names.append(name)
-    if len(names) > CTGOV_NAMED_MOST:
-        raise SourceError(f"{path.name}: more than {CTGOV_NAMED_MOST} names; the query would get too long")
+    if len(names) > CTGOV_NAMED_MOST or len(ctgov_named(names)) > CTGOV_NAMED_CHARS:
+        raise SourceError(f"{path.name}: too many or too long names; the query would get too long")
     return names
 
 

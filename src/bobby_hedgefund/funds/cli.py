@@ -89,11 +89,13 @@ def monthly_draw(
     info = {cik: (c.ticker, c.name) for cik, c in universe.companies.items()}
     if "rules" in books.funds and month not in books.rules_months:
         fund = books.funds["rules"]
-        inputs = rules.load_inputs(paths.mode_root(mode) / "rules")
+        inputs = rules.load(paths.data_dir(), cutoff, session_day)
         chosen = rules.select(inputs[1], covered, session_day) if inputs else []
         body: dict[str, object] = {"month": month, "chosen": chosen, "rule_version": rules.RULE_VERSION}
         if inputs is None:
             body["why_empty"] = rules.NO_INPUTS
+        else:
+            body["inputs"] = inputs[0]
         draw = writer.add("rules_draw", body)
         value, _ = engine.fund_value(fund, price_of)
         # Only whole sales and new positions at the equal part for now. Bringing a position that stays back to

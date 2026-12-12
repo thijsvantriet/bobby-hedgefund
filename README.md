@@ -140,6 +140,17 @@ day page. **Owner: go, for the setup as it is** (three AI funds, up to four deep
 step down). The funds start once the work before go-live is done (see "Next step"). The daily pilot rounds are
 paused until then (owner, 2026-12-04): no `/bobbyhedgefund-day` needed.
 
+2026-12-12: **the work before go-live, items (a) to (d)** (branch `before-go-live`). (a) The key facts of each
+company's running trials are in its `trials.md`, each with its own number (proposal 1). (b) `/bobbyhedgefund-day`
+is refused in plan mode before anything runs; tested live in a separate copy (proposal 4). (c) The check for
+missed sponsor names, done for all 204 companies instead of 20 drawn at random: 20 linking decisions by Claude,
+and the nightly archive now also saves the trials of a short private list of sponsor names the registry does not
+class as industry. Rezolute's own trials were never saved because of that (records 0001 and 0006, updates). One
+doubtful case is for the owner. (d) Streams 4 and 5 (cash figures and our own catalyst calendar, made each night
+by script; record 0011), the Rules fund drawing from them, and record 0010 (scoring formulas, the exact rules of
+Rules and Dice, the side-hypothesis measure). The historical study's rules were accepted as drafted. Not yet: (e)
+publishing for real with fewer sealed company figures, and the study itself.
+
 ## Next step
 The plan is docs/SPEC.md ("Order of work"). In short:
 1. ~~Owner reads and merges the spec~~ (done 2026-11-17). ~~Decision records 0003-0008~~ (accepted 2026-11-17).
@@ -164,9 +175,9 @@ The plan is docs/SPEC.md ("Order of work"). In short:
    **Now: the work before go-live** (from the pilot report and point 4): (a) the trial records in the company
    folders (proposal 1, the information the agents missed most); (b) refuse to start a round in plan mode
    (proposal 4); (c) the by-hand check of missed sponsor names, starting with the 7 companies that have no linked
-   trials (Rezolute first: a fund holds it); (d) streams 4 and 5 and record 0010 (point 4); (e) publishing for
-   real (the round now refuses it outside the pilot) and fewer sealed company figures on the day page
-   (proposal 5).
+   trials (Rezolute first: a fund holds it); (d) streams 4 and 5 and record 0010 (point 4); ~~(a) to (d)~~
+   (built 2026-12-12; records 0010 and 0011 wait for the owner's merge); (e) publishing for real (the round now
+   refuses it outside the pilot) and fewer sealed company figures on the day page (proposal 5).
    ~~Open before the pilot: the rule on `main` that refuses rewriting (record 0004), and a way to read the usage
    percentages~~ (done 2026-11-21: the ruleset is on and tested; the usage figures come from the project's own
    status line, see "The daily round", "Usage").
@@ -313,6 +324,30 @@ bobby-trials changes               # by hand; a few minutes; writes only changes
   `~/bobby-hedgefund-data/trial-records/<date>_records.jsonl`, with a list of inputs. No names of people, contacts
   or places are kept. A night on which nothing changed writes nothing. `bobby-trials records` does only this, by hand.
 
+## Cash figures and catalyst calendar (streams 4 and 5)
+Design: docs/decisions/0011. Straight after the trial job, the same nightly service runs `bobby-filings derive`. It
+downloads nothing and uses no model.
+
+```
+bobby-filings derive               # by hand; ~3 minutes the first time, under a second when nothing is new
+```
+
+- **Cash (stream 4):** from the tagged figures of every stored 10-Q and 10-K it takes cash, short- and long-term
+  investments and cash used in operations over the longest period that ends at the report's end. From these it
+  works out the burn per month and the months of cash. It also keeps the company's own sentences on how long its
+  cash lasts and on "substantial doubt". Written to `~/bobby-hedgefund-data/money/<date>_reports.jsonl`.
+- **Calendar (stream 5):** FDA decision dates and expected-data periods taken from the company's 8-K, 10-Q and
+  10-K filings and their press releases, each with its sentence. It also holds the main completion dates of the
+  linked final-phase trials that have not posted results. A newer filing replaces an older one's dates of the same
+  kind. Written to `~/bobby-hedgefund-data/calendar/<date>_calendar.jsonl`.
+- Both files have a list of inputs (when made, every stored file read). A new file is written only when
+  something changed, so every change is dated. A filing already read is not read again.
+- **Used by:** the session preparation (`cash.md` and `calendar.md` in the company folder, a date within 60 days
+  for the order of deep analysis) and the Rules fund (record 0010). Each uses the newest file made before its cut-off.
+- **Measured** (2026-12-12): 228 of 229 reports read; 542 current calendar entries for 186 companies; of 20
+  random entries from filings, 17 right, 2 partly right, 1 vague (before the review's fixes, which took out more
+  noise).
+
 ## Session preparation
 Design: docs/decisions/0003 (point 1) and 0009. The first thing a daily round does, before any model has read
 anything.
@@ -330,7 +365,9 @@ bobby-session prepare              # build today's session folder at the data cu
   prices or anything about the XBI fund, what is new since the last session), `numbers.md` (worked out by script
   from saved prices; private), `trials.md` (its linked trials from the linking table and their changes; for a
   company that may be analysed today, is held or has a report also the key facts of up to 25 of its trials that
-  can still give news, each with its own number, from the newest facts file made before the cut-off), the new
+  can still give news, each with its own number, from the newest facts file made before the cut-off), for the
+  same companies `cash.md` and `calendar.md` (streams 4 and 5, each figure and date with the number of its
+  filing or trial), the new
   filings as plain text (the form itself and its press releases), and our own newest report on it, with a note
   that gives today's numbers for the filings it cites.
 - **Earlier filings** (since 2026-11-27): a company the order of deep analysis can reach today (news, a holding,
@@ -352,7 +389,8 @@ bobby-session prepare              # build today's session folder at the data cu
 - **Trials** are linked through the linking table once the owner's check has made one; until then each company's
   trial file says "not linked yet" and the changes are only counted.
 - **Who gets a deep analysis** (`session/select.py`, the order of the spec): holdings with news, then what the
-  screening flagged, then a catalyst within 60 days, then the rest in a fixed rotation.
+  screening flagged, then a catalyst within 60 days (a date on our calendar or of an open forecast), then the
+  rest in a fixed rotation.
 
 ## The daily round
 Design: docs/SPEC.md section 1; docs/decisions/0003 and 0009. **Pilot only for now: pilot trades do not count,
@@ -499,8 +537,10 @@ bobby-funds event --kind "cash takeover" --cik ... --effective ... --filing <SEC
   the month (`2027-02`), n and the company's SEC number, each on its own line; the fund holds the 20 with the
   lowest fingerprints. The public log holds the starting number and each month's covered list; the funds' orders,
   fills and values are in private files whose fingerprints are logged (sealed).
-- **Rules** holds nothing until a file with the months of cash and the catalysts exists (streams 4 and 5); its
-  exact rules, like those of Dice, are fixed in record 0010.
+- **Rules** draws on the first session of a month from the newest cash and calendar files made before the
+  cut-off (streams 4 and 5). It holds, at 5% each, at most 20 covered companies with at least 18 months of cash and
+  an FDA decision or a large final-phase trial within six months, nearest first. Its exact rules, like those of
+  Dice, are in record 0010. Without those files it holds nothing and the log says why.
 - The index funds XBI, IBB and URTH are bought on day one and held; their values are stored privately only.
 
 ## Track record

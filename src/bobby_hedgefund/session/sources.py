@@ -70,17 +70,23 @@ def admitted(inputs_file: Path, times: dict[tuple[str, str], str], cutoff: datet
     return True, ""
 
 
+def label_key(path: Path, ending: str) -> tuple[str, int]:
+    """The order of our own dated files: 2026-11-18, then 2026-11-18-2 for a second run that day."""
+    parts = path.name[: -len(ending) - 1].split("-")
+    return "-".join(parts[:3]), int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 1
+
+
 def newest_admitted(
     folder: Path, ending: str, inputs_ending: str, times: dict[tuple[str, str], str], cutoff: datetime
 ) -> tuple[Path | None, list[str]]:
     """The newest `<label>_<ending>` in `folder` that may be used at this cut-off, and a note for every newer one
     that was passed over. Newest by its label (the date in its name), never by a date of the file system."""
 
-    def label_key(path: Path) -> tuple[str, int]:
-        parts = path.name[: -len(ending) - 1].split("-")  # 2026-11-18 or, for a second run that day, 2026-11-18-2
-        return "-".join(parts[:3]), int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 1
-
-    files = sorted((p for p in folder.glob(f"*_{ending}") if not p.name.startswith(".")), key=label_key, reverse=True)
+    files = sorted(
+        (p for p in folder.glob(f"*_{ending}") if not p.name.startswith(".")),
+        key=lambda p: label_key(p, ending),
+        reverse=True,
+    )
     notes: list[str] = []
     for path in files:
         ok, why = admitted(path.with_name(path.name[: -len(ending)] + inputs_ending), times, cutoff)
