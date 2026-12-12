@@ -357,7 +357,8 @@ Design: docs/SPEC.md section 1; docs/decisions/0003 and 0009. **Pilot only for n
 and nothing is sent to GitHub.**
 
 **The owner's one action:** open a fresh session in this folder (a new one, or `/clear`) and type
-`/bobbyhedgefund-day`. Everything after that runs by itself. The command refuses in a session that is not fresh,
+`/bobbyhedgefund-day`. Everything after that runs by itself. The command refuses in plan mode (before anything
+runs, so nothing is used up: switch it off with Shift+Tab and type the command again), in a session that is not fresh,
 in one that has done a round before, when the day already has a round, when last night's jobs did not run, when
 the project folder has changes that are not committed, and while a file named `STOP` is in the data folder.
 
@@ -426,8 +427,10 @@ Design: docs/decisions/0009 and 0003 (point 3).
   - *no-edits*: during a round the leading session changes no files;
   - *hands-off*: during a round no agent is sent a message, and none is stopped before the script says so;
   - *round-commands*: during a round the command line is only for `bobby-session <step>`, one at a time;
-  - *session-start*: notes whether a session is new, cleared or resumed, for the fresh-session check.
-- **Outside a round all but the fence do nothing** (and the fence exists only inside an agent). A round is active while `round-active.json` in the data folder
+  - *session-start*: notes whether a session is new, cleared or resumed, for the fresh-session check;
+  - *not-in-plan*: refuses `/bobbyhedgefund-day` typed in plan mode, before its first step runs (pilot report,
+    proposal 4; tested 2026-12-12 in a copy of the project).
+- **Outside a round all but the fence and not-in-plan do nothing** (and the fence exists only inside an agent). A round is active while `round-active.json` in the data folder
   names the running session and is younger than 90 minutes.
 - Refusals are noted in the round's folder, and later in the log.
 
