@@ -318,7 +318,8 @@ parts (counts only; the files are private):
 **Decisions.** 20 new lines in `decisions.jsonl`, all made by Claude and marked "Claude 2026-12-12" with the
 evidence (a subsidiary named in the company's own report, an identical name, a former name). One case was not
 clear and went to the owner: whether a separately listed company that the universe company owns for the most part
-and includes in its own results counts as its subsidiary for the linking table.
+and includes in its own results counts as its subsidiary for the linking table. The owner said yes (2026-12-12, as
+recommended): its two sponsor names are linked as "parent or subsidiary".
 
 **What this says about the matching.** Of the 204 companies, 7 had no link at all; for 3 of them a name was
 missed. The registry's class "industry" was the larger blind spot: it hid one company's own trials completely.

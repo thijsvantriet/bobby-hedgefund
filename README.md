@@ -145,8 +145,8 @@ company's running trials are in its `trials.md`, each with its own number (propo
 is refused in plan mode before anything runs; tested live in a separate copy (proposal 4). (c) The check for
 missed sponsor names, done for all 204 companies instead of 20 drawn at random: 20 linking decisions by Claude,
 and the nightly archive now also saves the trials of a short private list of sponsor names the registry does not
-class as industry. Rezolute's own trials were never saved because of that (records 0001 and 0006, updates). One
-doubtful case is for the owner. (d) Streams 4 and 5 (cash figures and our own catalyst calendar, made each night
+class as industry. Rezolute's own trials were never saved because of that (records 0001 and 0006, updates). The
+one doubtful case the owner decided: link it (22 decisions in all; 5,347 trials linked). (d) Streams 4 and 5 (cash figures and our own catalyst calendar, made each night
 by script; record 0011), the Rules fund drawing from them, and record 0010 (scoring formulas, the exact rules of
 Rules and Dice, the side-hypothesis measure). The historical study's rules were accepted as drafted. Not yet: (e)
 publishing for real with fewer sealed company figures, and the study itself.
