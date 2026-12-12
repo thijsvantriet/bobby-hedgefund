@@ -13,7 +13,8 @@ sessions/<date>/
     company.md            who it is, its line of the universe list, what is new since the last session, and
                           its earlier filings that are in the folder for reference
     numbers.md            numbers worked out by script from saved prices (private; never to be copied into text)
-    trials.md             its linked trials (from the linking table) and the changes in their records
+    trials.md             its linked trials (from the linking table), the changes in their records, and for the
+                          companies that may be analysed the key facts of the trials that can still give news
     filings/<n>-<form>.txt   the new filings, and for companies that may be analysed its earlier ones, as plain text
     report.md             our own newest report on it, if there is one, with today's numbers for the filings
                           it cites
@@ -46,6 +47,7 @@ from ..funds.prices import PriceBook
 from ..funds.universe import Universe
 from ..funds.universe import load as load_universe
 from ..log import private
+from ..trials import records as trial_records
 from ..universe.inputs import InputError
 from ..universe.output import plain_cell, write_new
 from . import plaintext, select, sources
@@ -63,6 +65,9 @@ INSIDER_FORMS = ("3", "4", "5")
 # its filings of this many days before the cut-off are in its folder too, marked as earlier, never as news.
 EARLIER_DAYS = 90
 EARLIER_MOST = 30  # per company; event and periodic reports go before insider trades, newest first
+# Trial records (pilot report 2026-12, proposal 1): for a company that may be analysed, or is held or covered,
+# the key facts of the newest saved copy of its trials that can still give news, each with its own number.
+TRIAL_FACTS_MOST = 25  # per company; late phases and the nearest main completion date first
 # Columns of the universe list that say nothing about a price and nothing about the XBI fund's holdings.
 UNIVERSE_SHOWN = (
     ("exchanges", "exchange"),
@@ -528,6 +533,13 @@ def prepare(
             sha256=sha256_hex(linking_path.read_bytes()),
             in_folder="not as a file: each company's own lines are in companies/<number>/trials.md",
         )
+    facts_path, passed = sources.newest_admitted(
+        data_dir / "trial-records", "records.jsonl", "records-inputs.txt", times, cutoff
+    )
+    done.notes += passed
+    trial_facts = trial_records.read_snapshot(facts_path) if facts_path is not None else {}
+    if facts_path is None and linking_path is not None:
+        done.notes.append("no file of trial facts may be used at this cut-off: the trial files list numbers only")
     upper = iso(cutoff)
     earliest_change = iso(since - timedelta(days=LATE_FILING_DAYS))
     changes = unlinked = distrusted = 0
@@ -699,6 +711,55 @@ def prepare(
     done.counts["earlier_filings"] = sum(map(len, earlier_lines.values()))
 
     # 5. the files
+    with_facts = (may_be_analysed | {cik for cik, path in report_of.items() if path is not None}) & wanted
+    facts_shown = facts_left_out = 0
+
+    def facts_text(cik: int) -> str:
+        """The key facts of the company's trials that can still give news, each a source of its own."""
+        nonlocal facts_shown, facts_left_out
+        numbers_of = [nct for row in linked_rows.get(cik, []) for nct in row["trial_numbers"].split()]
+        found = []
+        for nct in dict.fromkeys(numbers_of):
+            rec = trial_facts.get(nct)
+            if rec is None or not trial_records.is_current(rec, cutoff.date().isoformat()):
+                continue
+            # The file's own time is not taken on trust: the page must be in the saved-files list, before the
+            # cut-off.
+            stored = first_stored.get(str(rec.get("archive_path")))
+            if stored is None or stored >= upper or (str(rec.get("archive_path")), str(rec.get("sha256"))) not in times:
+                facts_left_out += 1
+                continue
+            found.append((rec, stored))
+        found.sort(key=lambda pair: trial_records.rank(pair[0]))
+        if not found:
+            return ""
+        out = [
+            "",
+            "## Key facts of its trials that can still give news",
+            "Running trials, and trials whose main completion date lies in the last two years or later. From the "
+            "newest copy of each record saved before the data cut-off; source: ClinicalTrials.gov (U.S. National "
+            "Library of Medicine), as posted on the date given. The headings and the order are ours; the titles, "
+            "goals and summaries are the registry's own words, cut to length.",
+        ]
+        for rec, stored in found[:TRIAL_FACTS_MOST]:
+            n = inputs.add(
+                kind="trial record copy",
+                cik=cik,
+                nct=rec["nct"],
+                date=rec.get("last_update_posted") or None,
+                link=trial_link(rec["nct"]),
+                source="ClinicalTrials.gov record " + rec["nct"],
+                archive_path=rec["archive_path"],
+                sha256=rec["sha256"],
+                stored=stored,
+            )
+            out += ["", trial_records.block(rec, n)]
+            facts_shown += 1
+        if len(found) > TRIAL_FACTS_MOST:
+            rest = [rec["nct"] for rec, _ in found[TRIAL_FACTS_MOST:]]
+            out += ["", f"{len(rest)} more such trial(s), not shown here (in the list below): {', '.join(rest)}"]
+        return "\n".join(out) + "\n"
+
     for cik in companies:
         company = universe.companies[cik]
         base = folder / "companies" / str(cik)
@@ -729,6 +790,8 @@ def prepare(
             trials = "Changes in its trial records since the last session:\n" + listed_changes
         else:
             trials = "No change in its linked trial records since the last session.\n"
+        if linking is not None and cik in with_facts:
+            trials += veil(facts_text(cik))
         if linking is not None:
             trials += "\n" + veil(linked_trials_text(linked_rows.get(cik, []), n_linking))
         write_new(base / "trials.md", trials)
@@ -748,6 +811,9 @@ def prepare(
             part.append(f"Files: companies/{cik}/")
             part.append("")
         write_new(folder / "screening" / f"batch-{number:02d}.md", "\n".join(part))
+    done.counts |= {"trial_facts_shown": facts_shown, "trial_facts_not_confirmed": facts_left_out}
+    if facts_left_out:
+        done.notes.append(f"{facts_left_out} trial fact(s) name a page the saved-files list does not confirm; left out")
     quiet = [cik for cik in companies if cik not in set(with_news)]
     write_new(folder / "screening" / "no-news.txt", "".join(f"{cik}\n" for cik in quiet))
     text = inputs.text()

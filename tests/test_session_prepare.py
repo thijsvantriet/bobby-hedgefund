@@ -406,6 +406,54 @@ def test_a_trial_change_found_late_is_still_shown_once_and_never_twice(data: Pat
     assert "\n" not in prep.change_line(odd) and "[7]" not in prep.change_line(odd) and len(prep.change_line(odd)) < 500
 
 
+def facts_file(data: Path, label: str, made: str, recs: list[dict], listed: str) -> None:
+    folder = data / "trial-records"
+    folder.mkdir(exist_ok=True)
+    (folder / f"{label}_records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    (folder / f"{label}_records-inputs.txt").write_text(f"# trial facts\n# made: {made}\n{listed}")
+
+
+def fact(nct: str, path: str, sha: str, **more) -> dict:
+    base = {
+        "nct": nct,
+        "title": f"A study {nct}",
+        "phases": ["PHASE3"],
+        "overall_status": "RECRUITING",
+        "primary_completion_date": {"date": "2027-06", "type": "ESTIMATED"},
+        "primary_outcomes": [{"measure": "Overall survival", "time_frame": "2 years"}],
+        "last_update_posted": "2027-01-20",
+        "archive_path": path,
+        "sha256": sha,
+    }
+    return {**base, **more}
+
+
+def test_the_key_facts_of_running_trials_are_in_the_trial_file_each_with_its_own_number(data: Path) -> None:
+    night = datetime(2027, 2, 1, 22, 30, tzinfo=UTC)
+    with Archive(data / "archive") as archive:
+        rec = archive.store("ctgov-updates", "p1.json", b"page one", run="r", when=night, compress=True)
+    path, sha = rec["path"], rec["sha256"]
+    linking_table(data, "2027-02-01", "2027-02-01T12:00:00Z", "101,Aaa,Aaa Tx,yes,4,4,NCT1 NCT2 NCT3 NCT4\n")
+    recs = [
+        fact("NCT1", path, sha, phases=["PHASE2"]),
+        fact("NCT2", path, sha),
+        fact("NCT3", path, sha, overall_status="COMPLETED", primary_completion_date={"date": "2019-01"}),  # old
+        fact("NCT4", "raw/ctgov-updates/never-saved.json.xz", sha),  # names a page nobody saved
+    ]
+    facts_file(data, "2027-02-02", "2027-02-02T01:00:00Z", recs, f"{sha}  {path}\n")
+    facts_file(data, "2027-02-04", "2027-02-04T01:00:00Z", recs[:1], "")  # made after the cut-off
+    done = run(data, held={101})
+    trials = (done.folder / "companies" / "101" / "trials.md").read_text()
+    lines = [json.loads(x) for x in (done.folder / "inputs.jsonl").read_text().splitlines()]
+    copies = {x["nct"]: x for x in lines if x["kind"] == "trial record copy"}
+    assert sorted(copies) == ["NCT1", "NCT2"]
+    assert copies["NCT2"]["link"] == "https://clinicaltrials.gov/study/NCT2" and copies["NCT2"]["stored"] == iso(night)
+    assert trials.index(f"### NCT2 [{copies['NCT2']['n']}]") < trials.index(f"### NCT1 [{copies['NCT1']['n']}]")
+    assert "source: ClinicalTrials.gov" in trials and "### NCT3" not in trials and "### NCT4" not in trials
+    assert done.counts["trial_facts_shown"] == 2 and done.counts["trial_facts_not_confirmed"] == 1
+    assert any("2027-02-04_records.jsonl is not used" in note for note in done.notes)
+
+
 def test_our_own_newest_report_of_an_earlier_day_is_copied_in(data: Path, tmp_path: Path) -> None:
     reports = data / "pilot" / "reports" / "101"
     reports.mkdir(parents=True)

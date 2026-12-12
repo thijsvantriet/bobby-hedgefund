@@ -304,6 +304,12 @@ bobby-trials changes               # by hand; a few minutes; writes only changes
 - Shown this way is what the registry *posted*; a change is seen on the night its record was archived.
 - An archived page or record that cannot be read is counted and reported once (phone message "Bobby trials"),
   not every night.
+- **Key facts of the linked trials** (since 2026-12-12; pilot report, proposal 1): in the same reading of the
+  archive the nightly run keeps the newest copy of every trial that a linking table names, and writes its key facts
+  (title, phase, status, design, number of patients, conditions, interventions, dates, main and secondary goals,
+  whether results were posted, the registry's short summary cut to 800 characters) to
+  `~/bobby-hedgefund-data/trial-records/<date>_records.jsonl`, with a list of inputs. No names of people, contacts
+  or places are kept. A night on which nothing changed writes nothing. `bobby-trials records` does only this, by hand.
 
 ## Session preparation
 Design: docs/decisions/0003 (point 1) and 0009. The first thing a daily round does, before any model has read
@@ -320,7 +326,9 @@ bobby-session prepare              # build today's session folder at the data cu
   only when every file in its own list of inputs was saved before the cut-off.
 - **Per company** (`companies/<SEC number>/`): `company.md` (who it is, its line of the universe list without
   prices or anything about the XBI fund, what is new since the last session), `numbers.md` (worked out by script
-  from saved prices; private), `trials.md` (its linked trials from the linking table, and their changes), the new
+  from saved prices; private), `trials.md` (its linked trials from the linking table and their changes; for a
+  company that may be analysed today, is held or has a report also the key facts of up to 25 of its trials that
+  can still give news, each with its own number, from the newest facts file made before the cut-off), the new
   filings as plain text (the form itself and its press releases), and our own newest report on it, with a note
   that gives today's numbers for the filings it cites.
 - **Earlier filings** (since 2026-11-27): a company the order of deep analysis can reach today (news, a holding,

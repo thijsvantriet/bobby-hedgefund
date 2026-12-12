@@ -1,5 +1,5 @@
 [Unit]
-Description=Bobby Hedgefund: changes in archived trial records (~/projects/bobby-hedgefund)
+Description=Bobby Hedgefund: trial-record changes and key facts of linked trials (~/projects/bobby-hedgefund)
 OnFailure=bobby-trials-alert.service
 
 [Service]

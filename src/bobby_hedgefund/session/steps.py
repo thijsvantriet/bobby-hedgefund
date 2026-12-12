@@ -634,7 +634,8 @@ def analysts(rnd: Round, now: datetime | None = None) -> list[str]:
         base = [
             f"Company: {company.name} ({company.ticker}), SEC company number {cik}.",
             f"Its files are in {folder}: company.md (what is new, and which filings are earlier ones), numbers.md "
-            "(private), trials.md (its linked trials and their changes), the folder filings/ (new and earlier "
+            "(private), trials.md (its linked trials, their changes and the key facts of the running ones), the folder "
+            "filings/ (new and earlier "
             "filings as plain text) and report.md (our own last report, if there is one).",
             "Every file in that folder, by its full path (you do not need to search for them):",
             *[f"- {path}" for path in sorted(folder.rglob("*")) if path.is_file()],

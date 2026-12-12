@@ -1,6 +1,8 @@
-"""Command line for trial-record changes: `bobby-trials changes`.
+"""Command line for trial records: `bobby-trials changes` (nightly) and `bobby-trials records` (by hand).
 
-Reads the archive, writes a dated private file next to it. Downloads nothing and changes nothing in the archive.
+Reads the archive, writes dated private files next to it. Downloads nothing and changes nothing in the archive.
+The nightly run writes, in the same reading of the archive, the key facts of the newest copy of every linked trial
+(`trial-records/`, see `records.py`).
 """
 
 from __future__ import annotations
@@ -12,18 +14,71 @@ from datetime import date
 from pathlib import Path
 
 from ..archive.cli import archive_root, data_dir
-from ..archive.store import iso, utcnow
+from ..archive.store import iso, sha256_hex, utcnow
 from ..universe.inputs import InputError, Inputs
 from ..universe.output import OutputError, free_label, write_new
 from ..universe.read_sec import ReadError
 from ..universe.read_trials import page_studies
-from . import changes
+from . import changes, records
 
 TRIAL_SOURCES = ("ctgov-baseline", "ctgov-updates")  # read together, in the order the pages were saved
 
 
 def changes_dir() -> Path:
     return data_dir() / "trial-changes"
+
+
+def records_dir() -> Path:
+    return data_dir() / "trial-records"
+
+
+def write_records(inputs: Inputs, keeper: records.RecordKeeper, linking_files: list[Path]) -> str:
+    """Write the key facts of the linked trials, unless they are the same as in the newest file already written.
+    Returns what was done, for the run's output."""
+    folder = records_dir()
+    text = keeper.text()
+    written = sorted(p for p in folder.glob("*_records.jsonl") if not p.name.startswith(".")) if folder.is_dir() else []
+    if written:
+        newest = max(written, key=lambda p: (p.stat().st_mtime, p.name))
+        if newest.read_text(encoding="utf-8") == text:
+            return f"trial records: the same as in {newest.name}; no file written"
+    label = free_label(date.today(), [(folder, "records.jsonl"), (folder, "records-inputs.txt")])
+    head = ["# key facts of the newest saved copy of every linked trial", f"# made: {iso(utcnow())}"]
+    head.append(f"# trials kept: {len(keeper.kept)} of {len(keeper.wanted)} linked")
+    # The linking tables only chose which trials to keep; they are not archived files, so they are named here in a
+    # form that the check of inputs does not read as a saved file.
+    head += [f"# trial numbers from: {p.name} sha256 {sha256_hex(p.read_bytes())}" for p in linking_files]
+    head.append("# files read from the archive (fingerprint, path):")
+    write_new(folder / f"{label}_records-inputs.txt", "\n".join(head) + "\n" + inputs.listing())
+    write_new(folder / f"{label}_records.jsonl", text)
+    return f"trial records: {len(keeper.kept)} written to {folder / f'{label}_records.jsonl'}"
+
+
+def _linking_files() -> list[Path]:
+    folder = data_dir() / "linking"
+    return sorted(p for p in folder.glob("*_linking.csv") if not p.name.startswith(".")) if folder.is_dir() else []
+
+
+def cmd_records(_: argparse.Namespace) -> int:
+    """By hand: only the key facts of the linked trials (the nightly `changes` run writes them too)."""
+    inputs = Inputs(archive_root())
+    keeper = records.RecordKeeper(records.linked_trials(data_dir() / "linking"))
+    pages = 0
+    for rec in inputs.files_in_order(TRIAL_SOURCES):
+        if not str(rec.get("name", "")).endswith(".json"):
+            continue
+        pages += 1
+        try:
+            studies = page_studies(inputs.read(rec))
+        except ReadError:
+            continue
+        for study in studies:
+            if isinstance(study, dict):
+                keeper.add(study, str(rec["path"]), str(rec.get("ts") or ""), str(rec.get("sha256") or ""))
+    if not pages:
+        raise InputError("the archive holds no trial records")
+    print(write_records(inputs, keeper, _linking_files()))
+    return 0
 
 
 def _earlier(folder: Path) -> tuple[set[tuple[str, str, str]], dict[str, int]]:
@@ -61,6 +116,7 @@ def cmd_changes(_: argparse.Namespace) -> int:
     folder = changes_dir()
     already, before = _earlier(folder)
     finder = changes.ChangeFinder()
+    keeper = records.RecordKeeper(records.linked_trials(data_dir() / "linking"))
     lines: list[str] = []
     per_field: dict[str, int] = {}
     pages = bad_pages = bad = total = 0
@@ -79,6 +135,8 @@ def cmd_changes(_: argparse.Namespace) -> int:
             except (KeyError, TypeError, AttributeError):
                 bad += 1  # a record without a trial number or with an unexpected layout: counted, not guessed at
                 continue
+            if isinstance(study, dict):
+                keeper.add(study, str(rec["path"]), str(rec.get("ts") or ""), str(rec.get("sha256") or ""))
             for line in found:
                 total += 1
                 if (line["nct"], line["field"], line["new_file"]) in already:
@@ -101,6 +159,7 @@ def cmd_changes(_: argparse.Namespace) -> int:
     }
     for key, value in facts.items():
         print(f"{key:32} {value}")
+    print(write_records(inputs, keeper, _linking_files()))
     # More unreadable pages or records than last time is news, and a failure; the same number as before is not
     # (an archived page never changes, so it would otherwise fail every night for good).
     worse = bad_pages > before["pages_not_readable"] or bad > before["records_not_readable"]
@@ -129,6 +188,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser(
         "changes", help="every change of the followed fields since the baseline, from the archived copies"
     ).set_defaults(func=cmd_changes)
+    sub.add_parser(
+        "records", help="only the key facts of the newest saved copy of every linked trial (the nightly run does both)"
+    ).set_defaults(func=cmd_records)
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
