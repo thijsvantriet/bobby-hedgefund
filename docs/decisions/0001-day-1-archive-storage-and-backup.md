@@ -186,6 +186,26 @@ limit is now 8 hours. While a run waits for a later round it keeps the archive l
 `baseline` then answer "busy" (`status` still works). Check after a week of runs whether refusals still end in a failed
 run; if so, spread the five files over the night or ask EMA.
 
+## Update 2026-12-12: trials of named sponsors the registry does not class as industry
+**What was found.** The archive saves trial records with a company as lead sponsor or collaborator, by the
+registry's own class of the sponsor ("INDUSTRY"). The check for missed sponsor names (record 0006, update
+2026-12-12) found that the registry classes some companies' trials differently: all of Rezolute's own trials are
+classed OTHER, so none was saved, although a paper fund held the company in the pilot. A few other companies
+appear only as collaborators on trials led by hospitals, under a name classed OTHER or unknown.
+
+**Change.** A private, hand-kept list of sponsor names (`linking/sponsor-names-not-industry.txt` in the data
+folder, at most 40 names, each with a linking decision) is added to the nightly query: the archive now saves
+trials with a company involved **or** with one of these names as lead sponsor or collaborator. A name new to the
+list first gets a one-time full copy of its trials, stored with the baseline pages (batch `named-<run>`), so its
+later changes have a "before". The list is private because it names companies of the universe.
+
+**Terms.** Same source, same interface, same pace (one request per two seconds) and the same terms as above; the
+first list adds a few hundred records. Nothing else changes.
+
+**Effect on the side-hypothesis** (spec, section 4): registry edits are now also seen for these trials, from
+2026-12-12 on; the trial-change files say which records were read, so the measure can be repeated with or without
+them.
+
 ## Sources
 - BagIt, the file-archive format with checksum lists: [RFC 8493](https://www.rfc-editor.org/rfc/rfc8493)
 - WARC 1.1, the web-archive format: [IIPC specification](https://iipc.github.io/warc-specifications/specifications/warc-format/warc-1.1/)

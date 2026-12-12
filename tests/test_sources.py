@@ -211,3 +211,41 @@ def test_broken_registry_answers(site, fetcher: Fetcher, tmp_path: Path) -> None
         with pytest.raises(SourceError, match="not the expected JSON"):
             sources.run_ctgov_updates(archive, fetcher, "r2", api=api)
         assert not [r for r in archive.records if r.get("source") == sources.CTGOV_UPDATES]  # junk page not stored
+
+
+def test_named_sponsors_get_a_first_copy_once_and_are_then_part_of_every_update(
+    site, fetcher: Fetcher, tmp_path: Path
+) -> None:
+    """2026-12-12: a company's own trials classed OTHER by the registry were never saved."""
+    site.studies = studies(3)
+    with Archive(tmp_path) as archive:
+        first = updates(archive, fetcher, site, "r1", today=date(2026, 11, 16), named=["Aaa Bio"])
+        archive.record_run(sources.CTGOV_UPDATES, "r1", "ok", meta=first)
+        assert site.exprs[0] == '(AREA[LeadSponsorName]"Aaa Bio" OR AREA[CollaboratorName]"Aaa Bio")'
+        assert first["named_first_copy"]["names"] == ["Aaa Bio"] and first["named_first_copy"]["n_studies"] == 3
+        assert 'AREA[LeadSponsorName]"Aaa Bio"' in site.exprs[-1] and sources.CTGOV_INDUSTRY in site.exprs[-1]
+        assert first["named"] == ["Aaa Bio"]
+        copies = [r for r in archive.records if r.get("source") == sources.CTGOV_BASELINE and r["kind"] == "file"]
+        assert {r["meta"]["batch"] for r in copies} == {"named-r1"} and archive.verify().ok
+        assert sources._last_baseline_page(archive) is None  # never resumed as if it were the baseline
+
+        site.data_timestamp = "2026-11-14T10:00:00"
+        site.exprs.clear()
+        second = updates(archive, fetcher, site, "r2", named=["Aaa Bio", "Bbb Pharma"])
+        archive.record_run(sources.CTGOV_UPDATES, "r2", "ok", meta=second)
+        assert second["named_first_copy"]["names"] == ["Bbb Pharma"]  # only the new name gets a first copy
+        assert site.exprs[0] == '(AREA[LeadSponsorName]"Bbb Pharma" OR AREA[CollaboratorName]"Bbb Pharma")'
+
+        site.exprs.clear()
+        third = updates(archive, fetcher, site, "r3", named=["Aaa Bio", "Bbb Pharma"])  # registry not refreshed
+        assert "skipped" in third and third["named"] == ["Aaa Bio", "Bbb Pharma"] and site.exprs == []
+
+
+def test_the_file_of_named_sponsors(tmp_path: Path) -> None:
+    path = tmp_path / sources.NAMED_FILE
+    assert sources.read_named(path) == []
+    path.write_text("# names classed OTHER\n\nAaa  Bio\nAaa Bio\nBbb Pharma\n")
+    assert sources.read_named(path) == ["Aaa Bio", "Bbb Pharma"]
+    path.write_text('Aaa" OR AREA[LeadSponsorClass]OTHER\n')
+    with pytest.raises(SourceError):
+        sources.read_named(path)

@@ -177,7 +177,9 @@ The plan is docs/SPEC.md ("Order of work"). In short:
 A job that runs every night at 23:30 and saves a few public files exactly as published, because their publishers
 overwrite them. It does no analysis. What, where and why: docs/decisions/0001-day-1-archive-storage-and-backup.md.
 
-- **Saved:** trial records with a company involved (ClinicalTrials.gov), five European Medicines Agency files, the
+- **Saved:** trial records with a company involved (ClinicalTrials.gov; since 2026-12-12 also the trials of a short
+  private list of sponsor names that the registry does not class as industry, see docs/decisions/0001, update
+  2026-12-12), five European Medicines Agency files, the
   Nasdaq symbol lists, and the daily holdings of the XBI fund.
 - **Where:** `~/bobby-hedgefund-data/archive/` (never in git). The machine's nightly encrypted backup covers it.
 - **If something fails:** a phone message "Bobby archive". Then:
