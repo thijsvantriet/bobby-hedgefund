@@ -964,3 +964,24 @@ def test_a_weekly_check_without_an_answer_is_late_when_the_round_ends(world: dic
     usage = json.loads((mon.round_dir / "usage.json").read_text())
     assert usage["screening_check"] == {"sampled": 2, "status": "late"}
     assert any("weekly check on the screening: its answer was late" in line for line in out)
+
+
+def test_the_day_page_shows_an_amount_a_filing_states_and_seals_the_others(world: dict) -> None:
+    # Pilot report, proposal 5: the page's own check did not know the filings, so it sealed every amount once more.
+    rnd = begin(world)
+    said = {
+        "claim": "Cash was $245.3 million at the end of the year.",
+        "edge": "A partner could pay $77 million.",
+        "risks": "The market value is $245.3 million.",
+    }
+
+    def managers(task: tasks.Task) -> dict:
+        order = buy(101)
+        return decisions("careful", {**order, "thesis": {**order["thesis"], **said}})
+
+    run_day(world, rnd, managers)
+    page = (world["data"] / "pilot/staging/days/2027/02/2027-02-03.md").read_text()
+    assert "Claim: Cash was $245.3 million at the end of the year." in page
+    assert "$77" not in page and "A partner could pay [sealed]." in page
+    # A market value stays sealed, whatever a filing says.
+    assert page.count("$245.3") == 1 and "Risks: [sealed]" in page

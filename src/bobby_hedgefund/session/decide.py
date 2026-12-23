@@ -385,7 +385,10 @@ def publish_day(rnd: Round) -> list[str]:
     page = staging / "days" / f"{rnd.day:%Y}" / f"{rnd.day:%m}" / f"{rnd.day.isoformat()}.md"
     names = private_names.PrivateNames(private_names.load(rnd.root / private_names.FILE))
     if not page.exists():
-        text, cut = daypage.render(entries, rnd.day, rnd.mode, steps.text_check(rnd))
+        # With the companies that were analysed, as when the log was written: without them the check knows no filing
+        # and seals every amount again, also those the log let through (pilot report, proposal 5).
+        check = steps.text_check(rnd, sorted(analyst_answers(rnd)))
+        text, cut = daypage.render(entries, rnd.day, rnd.mode, check)
         page.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         write_new(page, text)
         if cut:

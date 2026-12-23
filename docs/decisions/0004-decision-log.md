@@ -255,6 +255,26 @@ yet" above is done).
 - What stays true (see "What this proves, and what not"): the owner can switch the ruleset off; anyone can see when it
   last changed.
 
+## Update 2026-12-23: why the day page sealed so much (pilot report, proposal 5)
+The log itself had sealed 12 amounts in the whole pilot; the day pages of the three-fund days had 41, 17 and 30
+sealed pieces. The rules for what is public did not change. Three mistakes did it:
+- **The page's second check did not know the filings.** It was made without the list of analysed companies, so no
+  amount could be matched and every one was sealed again. It now gets the same list as the check on the log.
+- **The page sealed its own words.** "Filled at the opening price of" (every booked order, and the live fill rule
+  under every decision) reads as a price; and a probability in the same sentence as "sells new shares" reads as
+  the move of a share. The check stays as strict; the page now words the fill differently and puts every
+  probability and size on its own line. The log keeps the exact sentence of the fill rule.
+- **"424B"**, the SEC's name for a prospectus, was read as 424 billion.
+
+- **A date on the line** ("by 2027-06-01") made "new shares equal to 4%" read as a move of -06 (found by the review).
+
+Accepted: a pilot forecast stored with "[sealed]" for "424B" no longer counts as the same when it is repeated word
+for word. The real log starts empty, so it is not affected.
+
+Measured by making the pilot's pages again (nothing on disk was changed): 41, 17 and 30 became 5, 1 and 0. No
+amount that became visible lies within 2% of the market value of an analysed company. A test makes a page with
+the lines a decision, a limit, a forecast and a fill give, and fails when the page seals what the log let through.
+
 ## Sources
 Read on 2026-11-17.
 - Crosby and Wallach, [Efficient Data Structures for Tamper-Evident Logging](https://www.usenix.org/legacy/event/sec09/tech/full_papers/crosby.pdf) (USENIX Security 2009): "Tamper-evidence requires auditing"

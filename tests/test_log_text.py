@@ -245,3 +245,23 @@ def test_overlapping_findings_are_joined_and_counted_once() -> None:
     result = cleaned(text)
     assert result.text == "[sealed]" and len(result.removed) == 1
     assert result.removed[0].keep is False  # it holds an address: kept nowhere
+
+
+def test_the_form_name_of_a_prospectus_is_not_an_amount() -> None:
+    # Pilot, 2026-11-20 to 12-01: "424B" was read as 424 billion and sealed.
+    said = "The company raises cash and files a 424B prospectus by June."
+    assert T.clean(said).text == said
+    for amount in ("424M", "42B", "$424B", "1,424B"):
+        assert "[sealed]" in T.clean(f"The company has {amount} in cash.").text, amount
+
+
+def test_a_date_is_not_the_move_of_a_share() -> None:
+    # Review of 2026-12-23: the "-06" of a date on the line made an ownership share read as a price move.
+    said = "Holders approve new shares equal to 4% of the total, by 2027-06-01."
+    assert T.clean(said).text == said
+    for moved in (
+        "The shares did -20% on 2027-06-01.",
+        "The stock: +15% since 2027-06-01.",
+        "The shares were 20-30% off.",
+    ):
+        assert T.clean(moved).text == "[sealed]", moved
