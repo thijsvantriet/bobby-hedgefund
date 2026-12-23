@@ -30,8 +30,8 @@ from ..universe.output import write_new_bytes
 from . import canon
 
 FOLDER = "timestamps"
-SECONDS = 40  # one call of the program
-BUDGET = 60  # all calls that complete older proofs, together
+SECONDS = 25  # one call of the program
+BUDGET = 10  # all calls that complete older proofs, together
 CALENDARS: tuple[str, ...] = ()  # other servers than the program's own; the tests put a local one here
 # How a proof file begins: a fixed mark, version 1, "SHA-256", then the fingerprint of the stamped file.
 _MARK = b"\x00OpenTimestamps\x00\x00Proof\x00\xbf\x89\xe2\xe8\x84\xe8\x92\x94" + b"\x01\x08"
@@ -87,12 +87,13 @@ def make(staging: Path, day: date) -> bool:
     return True
 
 
-def complete(staging: Path) -> int:
-    """Complete the older proofs that are in the Bitcoin record by now, each as a new file. Returns how many."""
+def complete(staging: Path, today: date) -> int:
+    """Complete the proofs of days before `today` that are in the Bitcoin record by now, each as a new file.
+    Returns how many."""
     count, stop = 0, time.monotonic() + BUDGET
     for proof in sorted((staging / FOLDER).rglob("*.head.ots")):
         target = proof.with_name(proof.name.removesuffix(".head.ots") + ".complete.ots")
-        if target.exists():
+        if target.exists() or proof.name.startswith(today.isoformat()):
             continue
         if time.monotonic() > stop:
             break

@@ -494,6 +494,8 @@ class Writer:
             line = canon.encode(record)
         except canon.CanonError as exc:
             raise LogError(f"not written: {exc}") from None
+        if self.check.outside is not None and self.check.outside(line.decode("utf-8")):
+            raise LogError(f"not written: the check on every commit would refuse this {kind}")
         if private:
             self._write_private(seq, kind, private)  # safely on disk before the public line exists
         rel = day_path(self.day)

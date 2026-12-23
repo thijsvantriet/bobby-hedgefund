@@ -35,11 +35,14 @@ def _copy(source: Path, target: Path) -> bool:
 
 def fill(data_dir: Path) -> list[str]:
     pilot = data_dir / paths.PILOT
-    if day_files(data_dir / "staging"):
-        raise RoundError("the real log has records already: the live folder is filled once, before the first round")
     names = private.load(pilot / private.FILE)
     listed = write_private_names(data_dir / private.FILE, names)
     hidden = {c.cik for c in private.load(data_dir / private.FILE)}
+    if day_files(data_dir / "staging"):
+        return [
+            f"companies that may not be named: {listed} on the live list",
+            "The real log has records already: reports are copied only before the first round, so none were.",
+        ]
     companies, reports, days = set(), 0, set()
     for path in sorted((pilot / "reports").glob("*/*.md")):
         if not path.parent.name.isdigit() or path.is_symlink() or int(path.parent.name) in hidden:

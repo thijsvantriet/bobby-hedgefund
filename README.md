@@ -159,6 +159,12 @@ the fill rule under every decision. The rules did not change. The pilot's three-
 and the owner followed all four of its recommendations the same day**: docs/plans/PUBLISHING-FOR-REAL.md; nothing
 of it is built.
 
+2026-12-23: **publishing for real is built, not switched on** (branch `publishing-for-real`; records 0003 and 0004,
+updates 2026-12-23). A real round now checks that it runs the published code, sends its one commit to GitHub, reads
+back when GitHub received it, and asks for an independent proof of time. An amount of money stays public only when
+a filing of that same company states it. The rehearsal (several days in a row, no internet, crashes, code on `main`
+that is no publication) runs with every test, against stand-ins on this machine. Nothing was sent.
+
 ## Next step
 The plan is docs/SPEC.md ("Order of work"). In short:
 1. ~~Owner reads and merges the spec~~ (done 2026-11-17). ~~Decision records 0003-0008~~ (accepted 2026-11-17).
@@ -185,8 +191,8 @@ The plan is docs/SPEC.md ("Order of work"). In short:
    (proposal 4); (c) the by-hand check of missed sponsor names, starting with the 7 companies that have no linked
    trials (Rezolute first: a fund holds it); (d) streams 4 and 5 and record 0010 (point 4); ~~(a) to (d)~~
    (built 2026-12-12; merged in PR #36, records 0010 and 0011 accepted); (e) publishing for real (the round now
-   refuses it outside the pilot): **now, build the agreed plan in
-   docs/plans/PUBLISHING-FOR-REAL.md, in the order of its section 2**; ~~fewer sealed company figures on the day page (proposal 5)~~ (built 2026-12-23).
+   refuses it outside the pilot): ~~the agreed plan, section 2~~ (built 2026-12-23); **now, with the owner: the day
+   of the start, docs/plans/PUBLISHING-FOR-REAL.md, section 3**; ~~fewer sealed company figures on the day page (proposal 5)~~ (built 2026-12-23).
    ~~Open before the pilot: the rule on `main` that refuses rewriting (record 0004), and a way to read the usage
    percentages~~ (done 2026-11-21: the ruleset is on and tested; the usage figures come from the project's own
    status line, see "The daily round", "Usage").
@@ -402,14 +408,16 @@ bobby-session prepare              # build today's session folder at the data cu
   rest in a fixed rotation.
 
 ## The daily round
-Design: docs/SPEC.md section 1; docs/decisions/0003 and 0009. **Pilot only for now: pilot trades do not count,
-and nothing is sent to GitHub.**
+Design: docs/SPEC.md section 1; docs/decisions/0003 and 0009. **Until the file `LIVE` is in the data folder every round
+is a pilot round: its trades do not count and nothing is sent to GitHub.**
 
 **The owner's one action:** open a fresh session in this folder (a new one, or `/clear`) and type
 `/bobbyhedgefund-day`. Everything after that runs by itself. The command refuses in plan mode (before anything
 runs, so nothing is used up: switch it off with Shift+Tab and type the command again), in a session that is not fresh,
 in one that has done a round before, when the day already has a round, when last night's jobs did not run, when
-the project folder has changes that are not committed, and while a file named `STOP` is in the data folder.
+the project folder has changes that are not committed, and while a file named `STOP` is in the data folder. A real
+round also refuses without internet, or when the folder is not equal to `main` on GitHub. When GitHub could not be
+reached at the end of a round, the summary says NOT PUBLISHED YET; the next `/bobbyhedgefund-day` sends that commit first.
 
 ```
 bobby-session start --session-id <id>   # step 1 (the command runs this itself, before any model reads anything)
@@ -419,10 +427,11 @@ bobby-session analysts             # step 4: who gets a deep analysis; then: col
 bobby-session debate               # step 5, Debate fund only: bull and bear, two rounds; then: collect debate
 bobby-session managers             # step 5: three runs per AI fund; then: collect managers
 bobby-session decide               # step 6: two of three, the limits, the day's records (final from here)
-bobby-session publish              # steps 7 and 8: the day page and the commit (pilot: on this machine only)
+bobby-session publish              # steps 7 and 8: the day page and the commit (pilot: on this machine only; real: sent)
 bobby-session end                  # step 9: copy of the conversation, usage per role, the summary
 bobby-session clock                # the minute of the round and what is still allowed
 bobby-session end --abort          # after a round that broke off: switch its checks off (one restart is allowed)
+bobby-session fill-live            # once, before the first real round: the pilot's list of names and its reports
 bobby-session canary               # first pilot days: one agent tries to read outside the folder; must be refused
 ```
 
@@ -499,6 +508,8 @@ bobby-publish day 2026-11-30       # the day's one commit (pilot: in a repositor
 - `staging/`: the public files as they are prepared, exactly the tree that is placed in `track-record/`:
   `log/<year>/<month>/<date>.jsonl` (one record per line), `HEAD` (newest fingerprint and number of records),
   `forecasts.csv` (only grows; an outcome is a new line).
+- `timestamps/`: per day a copy of `HEAD` and its [OpenTimestamps](https://opentimestamps.org) proof. To check one:
+  `ots verify -f <date>.head <date>.complete.ots` (free program; needs a Bitcoin node).
 - `log-private/`: per record with sealed content one file with that content and the random values. Falls under
   the deletion rule for prices (`bobby-prices purge`); after it `verify` reports "content deleted under record
   0007" instead of damage.
@@ -576,6 +587,10 @@ by any of them. Downloaded so far (details and terms per source: docs/decisions/
 | [State Street, SPDR S&P Biotech ETF (XBI)](https://www.ssga.com/) | The fund's daily holdings file | Personal use only; the file is never passed on or published ([terms](https://www.ssga.com/us/en/intermediary/footer/terms-and-conditions)) |
 | [U.S. Securities and Exchange Commission, EDGAR](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) | The ticker file and each listed company's filing list; reported share counts of candidate companies; filings of the universe's companies; the daily index of filings (from 2026-11-18) | Free for everyone; at most one request a second with a declared contact, as the SEC asks; the filings' own text belongs to the companies and is only summarised and linked, never republished at length (docs/decisions/0008) |
 | [Massive](https://massive.com/) (closed, commercial service; free plan) | Daily prices of all US shares, and the list of share splits (from 2026-11-18) | Personal use only. **Nothing from it is published, and nothing computed from it**: no price, no fund value, no return ([terms](https://massive.com/legal/market-data-terms-of-service); docs/decisions/0007). Everything saved is deleted within 30 days if the account ends. At most five requests a minute |
+
+Services used by the publication itself (from the first real round): GitHub's public activity list of this repository
+(when a publication was received) and the volunteers' servers of [OpenTimestamps](https://opentimestamps.org) (a
+scrambled fingerprint goes out, a proof of time comes back).
 
 Sources that were only read for the research are linked where they are used in `docs/research/`. Candidates for later
 streams, with their terms: docs/research/DATA-SOURCES.md.

@@ -275,6 +275,41 @@ Measured by making the pilot's pages again (nothing on disk was changed): 41, 17
 amount that became visible lies within 2% of the market value of an analysed company. A test makes a page with
 the lines a decision, a limit, a forecast and a fill give, and fails when the page seals what the log let through.
 
+## Update 2026-12-23 (2): publishing for real is built (not switched on)
+Plan: docs/plans/PUBLISHING-FOR-REAL.md. Nothing was published; the file `LIVE` does not exist.
+- **A day is published by the commit that holds the last line of its log file.** While a line of that day is not
+  committed, the day does not count as published.
+- **GitHub's receipt time** is read from the repository's public activity list, without logging in: the entry whose
+  "after" holds the commit and whose "before" does not. One push with several days gives its time to each. Days
+  whose time comes late go into the next session's first record (`earlier_publications`). In doubt there is no time
+  and the books wait. Only the newest 100 entries are read; with about two pushes a day that is over a month.
+- **Proof of time:** `timestamps/<year>/<month>/<date>.head` (a copy of `HEAD`), `.head.ots` (the first proof) and
+  `.complete.ots` (added by a later session), in a second commit titled "..., proof of time". `bobby-log verify`
+  checks that each belongs to this log; whether Bitcoin holds it is for `ots verify`. The program
+  (opentimestamps-client, LGPL) is in the locked environment and runs as a separate program.
+- **The check on every commit and push** (the owner's own tool, outside this repository) lets the log's day files and
+  `forecasts.csv` through for their file type, and in the log a bare fingerprint: a whole value of 40 or 64
+  characters. Everything else stays on, and is stricter there: elsewhere the word "sha256" on a line excuses a long
+  token, in the log it does not. Tried on the pilot's files: 29 findings before, none now. **To watch:** the tool
+  also stops files over 1 MB; `forecasts.csv` may come near that after about half a year.
+- **The log's writer asks that check first** (`log/outside.py`). A written line is final, so one false alarm of the
+  check would stop that day's publication and every later one (found by the review: "Insulin secretion:
+  24-week-data" reads like a secret). A sentence the check would refuse becomes "[removed]" before the line is
+  written. When the check cannot run, no round starts.
+- **An amount of money must stand in a filing of the company the text is about** (was: of any company analysed that
+  day). The value of a whole company in other words ("the whole company is worth about ...") is sealed whatever a
+  filing says, and so is an amount in words. On the pilot's log this seals 8 more pieces, next to 89 amounts that
+  were let through, and refuses no forecast. The patterns can still miss an unusual wording.
+- **Terms read (2026-12-23).** GitHub's terms, section H, allow use of its API and forbid excessive requests and
+  spam; we ask one to four times per round. Neither the terms nor the page on the activity list say how long it is kept,
+  or promise that it can be read without logging in (it can, today). The OpenTimestamps servers are "free to use"
+  and need no registration; no other conditions are stated.
+
+**Review.** A reviewer agent (Opus) found no way to a fill day that is too early, and said "fix first" for: the false
+alarm above; an owner's file in `track-record/` that could be deleted; two refusals about the list of names that
+pointed at each other; eight more wordings for the value of a company; dates that made a merger event look like a
+price. All worked in, each with a test. Left open: the 1 MB limit above; the round warns from 800 KB on.
+
 ## Sources
 Read on 2026-11-17.
 - Crosby and Wallach, [Efficient Data Structures for Tamper-Evident Logging](https://www.usenix.org/legacy/event/sec09/tech/full_papers/crosby.pdf) (USENIX Security 2009): "Tamper-evidence requires auditing"
@@ -285,6 +320,7 @@ Read on 2026-11-17.
   [repository activity](https://docs.github.com/en/rest/repos/repos#list-repository-activities),
   [events](https://docs.github.com/en/rest/activity/events)
 - [GH Archive](https://www.gharchive.org/)
+- Read 2026-12-23: [GitHub terms, section H](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service)
 - [OpenTimestamps](https://opentimestamps.org), [client](https://github.com/opentimestamps/opentimestamps-client) (LGPL 3.0)
 - [FreeTSA](https://freetsa.org/index_en.php); Sigstore's signing service [Fulcio](https://docs.sigstore.dev/certificate_authority/overview/) (records the signer's identity)
 - The same chain already built for the archive: `docs/decisions/0001-day-1-archive-storage-and-backup.md`

@@ -36,6 +36,9 @@ import io
 import json
 import os
 import shutil
+from collections import deque
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from fractions import Fraction
@@ -68,6 +71,7 @@ INSIDER_FORMS = ("3", "4", "5")
 # and the quarterly reports of the first big download were never shown. For a company that may be analysed today,
 # its filings of this many days before the cut-off are in its folder too, marked as earlier, never as news.
 EARLIER_DAYS = 90
+READERS, READ_AHEAD = 3, 8  # files unpacked at the same time, and how many ahead
 EARLIER_MOST = 30  # per company; event and periodic reports go before insider trades, newest first
 # Trial records (pilot report 2026-12, proposal 1): for a company that may be analysed, or is held or covered,
 # the key facts of the newest saved copy of its trials that can still give news, each with its own number.
@@ -457,11 +461,13 @@ def prepare(
             veiled += 1
         return "".join(out) + text[at:]
 
-    def add_filing(rec: dict[str, Any], cik: int, earlier_one: bool) -> tuple[int, filings.Header, bool] | None:
+    def add_filing(
+        rec: dict[str, Any], cik: int, earlier_one: bool, read: Callable[[], bytes] | None = None
+    ) -> tuple[int, filings.Header, bool] | None:
         """One filing into the list of inputs and the company's folder: its number, header and whether the
         company filed it as a holder of another. None when it cannot be read."""
         try:
-            body = archive.read(rec)
+            body = read() if read else archive.read(rec)
             head = filings.header(body)
             holder = is_holder_filing(head, universe.companies[cik].name)
             text = veil(filing_text(body, head, holder))
@@ -706,6 +712,7 @@ def prepare(
     for line in inputs.lines:
         if line["kind"] == "sec filing":
             today_n[line["cik"]][line["accession"]] = line["n"]
+    jobs: list[tuple[int, dict[str, Any]]] = []
     for cik in sorted(may_be_analysed):
         wanted_back = set(cited.get(cik, {}))
         chosen_ones = [
@@ -716,8 +723,15 @@ def prepare(
         newest = sorted(chosen_ones, key=lambda pair: pair[0], reverse=True)
         # Event and periodic reports first, insider trades after them; newest first within each (a stable sort).
         ranked = sorted(newest, key=lambda pair: is_insider_form(sources.record_meta(pair[1]).get("form")))
-        for _filed, rec in ranked[:EARLIER_MOST]:
-            added = add_filing(rec, cik, True)
+        jobs += [(cik, rec) for _filed, rec in ranked[:EARLIER_MOST]]
+    # Unpacking and checking the stored files takes most of the time and can be done side by side: a few files ahead
+    # of the one that is handled, never all of them (they are megabytes each). The order of handling stays the same.
+    with ThreadPoolExecutor(READERS) as pool:
+        ahead: deque[Future[bytes]] = deque()
+        for i, (cik, rec) in enumerate(jobs):
+            while len(ahead) < READ_AHEAD and i + len(ahead) < len(jobs):
+                ahead.append(pool.submit(archive.read, jobs[i + len(ahead)][1]))
+            added = add_filing(rec, cik, True, ahead.popleft().result)
             if added is None:  # noted by add_filing
                 continue
             n, head, holder = added
@@ -725,6 +739,7 @@ def prepare(
             about = f"; items: {'; '.join(head.items)}" if head.items else ""
             mark = ": filed by this company as a holder of another" if holder else about
             earlier_lines[cik].append(f"[{n}] {head.form} filed {head.filed.isoformat()}{mark}")
+    for cik in sorted(may_be_analysed):
         earlier_lines[cik].sort(key=lambda text: text.split(" filed ")[1][:10], reverse=True)
     done.counts["earlier_filings"] = sum(map(len, earlier_lines.values()))
 

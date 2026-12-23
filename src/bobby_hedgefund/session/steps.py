@@ -26,7 +26,7 @@ from ..funds.book import Books, replay
 from ..funds.prices import PriceBook
 from ..funds.universe import Universe, covered_list
 from ..funds.universe import load as load_universe
-from ..log import canon, private, publish, received, records
+from ..log import canon, outside, private, publish, received, records
 from ..log.store import Log
 from ..log.text import TextCheck
 from ..universe.output import write_new
@@ -61,6 +61,8 @@ def text_check(rnd: Round, companies: list[int] | None = None) -> TextCheck:
     that were analysed, the texts the agents could read (for the long-quote check) and the amounts they state."""
     from ..log import text as log_text
 
+    # The pilot is never sent, so nothing of it has to pass the check on commits.
+    ask = outside.rules(Path.cwd(), outside.day_path(rnd.day)) if rnd.mode == paths.LIVE else None
     names = private.PrivateNames(private.load(rnd.root / private.FILE))
     sources: list[str] = []
     known: dict[int, set[int]] = {}  # per company: an amount counts only in a text about that same company
@@ -76,7 +78,7 @@ def text_check(rnd: Round, companies: list[int] | None = None) -> TextCheck:
             # amount in written text public (review of 2026-11-27).
             if path.parent.name == "filings":
                 known.setdefault(cik, set()).update(log_text.amounts(text))
-    return TextCheck(sources, known, names)
+    return TextCheck(sources, known, names, ask)
 
 
 def session_universe(rnd: Round) -> Universe:
@@ -259,16 +261,16 @@ def rate_limits(saved_since: datetime, now: datetime | None = None) -> dict[str,
 
 def check_live_names(root: Path) -> None:
     """The list of companies that may not be named only grows. A real round never starts with a list made anew:
-    that would forget a company the pilot's list holds and that has left the XBI fund since."""
-    fill = "run `bobby-session fill-live` first"
+    that would forget a company that has left the XBI fund since. Names only the pilot's list holds (a try-out can
+    add one) are taken over."""
     if not (root / private.FILE).exists():
-        raise RoundError(f"the live folder has no list of companies that may not be named; {fill}")
+        raise RoundError(
+            "the live folder has no list of companies that may not be named: put it back from the backup, or, before "
+            "the first real round, run `bobby-session fill-live`"
+        )
     pilots = paths.data_dir() / paths.PILOT / private.FILE
     if pilots.exists():
-        here = {c.cik for c in private.load(root / private.FILE)}
-        missing = {c.cik for c in private.load(pilots)} - here
-        if missing:
-            raise RoundError(f"{len(missing)} companies of the pilot's list of names are not on the live list; {fill}")
+        prep.write_private_names(root / private.FILE, private.load(pilots))
 
 
 def adopt_published(root: Path, repo: Path, staging: Path) -> None:
@@ -398,7 +400,10 @@ def _start(
         # one, so that a commit GitHub has not received is sent also when today's round is done.
         check_live_names(root)
         try:
+            outside.rules(cwd, outside.day_path(rnd.day))  # now, not after the session folder is made
             done_now = publish.ready(cwd, log.staging)
+        except publish.GitError:  # git's own words can hold a path, and a refusal reaches the public log
+            raise RoundError("git could not do the start checks of a real round; ask Claude to look at it") from None
         except publish.PublishError as exc:
             raise RoundError(str(exc)) from None
         just_sent = any("sent to GitHub" in line for line in done_now)

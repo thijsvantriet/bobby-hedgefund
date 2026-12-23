@@ -241,7 +241,8 @@ def test_a_time_github_does_not_show_is_never_made_up(here: dict) -> None:
         ("behind", "behind main on GitHub"),
         ("by hand", "no copy of a prepared file"),
         ("offline", "cannot be reached"),
-        ("names", "fill-live"),
+        ("added", "no copy of a prepared file"),
+        ("git cut off", "index.lock"),
         ("list gone", "fill-live"),
     ],
 )
@@ -265,15 +266,19 @@ def test_a_real_round_refuses_unless_the_folder_is_the_published_main(here: dict
         (cwd / "track-record" / "letter.md").write_text("The owner's own draft\n")
     elif what == "offline":
         github.offline()
-    elif what == "names":
-        (here["data"] / private.FILE).write_text("1\tA\tAnother Example Inc\n")
+    elif what == "added":
+        (cwd / "track-record").mkdir()
+        (cwd / "track-record" / "letter.md").write_text("The owner's own draft\n")
+        git(cwd, "add", "-A")
+    elif what == "git cut off":
+        (cwd / ".git" / "index.lock").write_text("")
     else:
         (here["data"] / private.FILE).unlink()
     with pytest.raises(RoundError, match=said) as refused:
         begin(here, "live-1", WED_8)
     assert str(cwd) not in str(refused.value) and marker.read(here["data"]) is None
     assert not (here["data"] / "sessions" / "2027-02-03").exists()
-    if what == "by hand":
+    if what in ("by hand", "added"):
         assert (cwd / "track-record" / "letter.md").exists()
     if what != "offline":
         assert github.main() == before
@@ -286,7 +291,8 @@ def test_leftovers_are_removed_and_an_unsent_day_with_newer_code_on_github_waits
     run_day(here, rnd, WAIT)
     github.offline(False)
     copy = cwd / "track-record" / "log" / "2027" / "02" / "2027-02-03.jsonl"
-    copy.write_text("half")
+    whole = copy.read_bytes()
+    copy.write_bytes(whole[: len(whole) // 2])
     (cwd / "track-record" / ".HEAD-123").write_text("half")
     other = here["data"].parent / "other"
     git(here["data"].parent, "clone", "-q", str(github.bare), str(other))
@@ -296,9 +302,14 @@ def test_leftovers_are_removed_and_an_unsent_day_with_newer_code_on_github_waits
     git(other, "push", "-q", "origin", "main")
     moved = github.main()
     next_day(here, WED, THU_8)
-    with pytest.raises(RoundError, match="brought together by hand"):
+    with pytest.raises(RoundError, match="pull --rebase"):
         begin(here, "live-2", THU_8)
     assert git(cwd, "status", "--porcelain") == "" and github.main() == moved  # tidied; nothing forced
+    git(cwd, "pull", "-q", "--rebase", "origin", "main")  # what the message says to do
+    github.clock(datetime(2027, 2, 4, 8, 5))
+    begin(here, "live-3", THU_8)
+    assert publish.unsent(cwd) == []
+    assert starts(here)["2027-02-04"]["previous_publication"]["received"] == "2027-02-04T08:05:00Z"
 
 
 def test_the_command_chooses_the_real_round_once_the_go_is_there(here: dict, capsys) -> None:
@@ -328,8 +339,10 @@ def test_the_live_folder_is_filled_once_from_the_pilot(live: dict) -> None:
     assert company.cik == 7654321 and company.aliases == ("Zyxmab",)  # with the names added by hand
     assert (data / "reports/101/2027-01-20.md").read_bytes() == (data / "pilot/reports/101/2027-01-20.md").read_bytes()
     assert (data / "sessions/2027-01-20/inputs.jsonl").exists()
-    with pytest.raises(RoundError, match="has records already"):  # the funds were started: too late
-        golive.fill(data)
+    # The funds were started: too late for reports, but names may always be added.
+    (data / "pilot" / private.FILE).write_text("7654322\tQQZX\tNewcomer Example Inc\n")
+    assert "has records already" in golive.fill(data)[1]
+    assert {c.cik for c in private.load(data / private.FILE)} == {7654321, 7654322}
 
 
 def test_filling_again_changes_nothing_and_a_company_that_may_not_be_named_gets_no_report(tmp_path: Path) -> None:
@@ -347,3 +360,73 @@ def test_filling_again_changes_nothing_and_a_company_that_may_not_be_named_gets_
     with pytest.raises(RoundError, match="other content"):
         golive.fill(tmp_path)
     assert target.read_text() == "another\n"
+
+
+def test_a_hand_edit_of_a_published_file_is_not_undone(here: dict) -> None:
+    run_day(here, begin(here, "live-1", WED_8), WAIT)
+    page = here["cwd"] / "track-record" / "days" / "2027" / "02" / "2027-02-03.md"
+    page.write_text(page.read_text() + "A note of the owner\n")
+    next_day(here, WED, THU_8)
+    with pytest.raises(RoundError, match="no copy of a prepared file"):
+        begin(here, "live-2", THU_8)
+    assert "A note of the owner" in page.read_text()
+
+
+def test_a_try_out_that_adds_a_name_to_the_pilots_list_does_not_lock_the_real_round(here: dict) -> None:
+    (here["data"] / "pilot" / private.FILE).write_text("7654322\tQQZX\tNewcomer Example Inc\n")
+    begin(here, "live-1", WED_8)
+    assert {7654321, 7654322} <= {c.cik for c in private.load(here["data"] / private.FILE)}
+
+
+def test_nothing_is_added_to_a_real_day_that_has_decided(here: dict, capsys) -> None:
+    run_day(here, begin(here, "live-1", WED_8), BUY)
+    before = Log.for_mode("live").entries()
+    assert funds_cli.main(["start", "--live", "--funds", "bold", "--day", "2027-02-03"]) == 1
+    assert "has decided" in capsys.readouterr().out and len(Log.for_mode("live").entries()) == len(before)
+
+
+TOOL = """import re
+class Rules:
+    def __init__(self, repo): pass
+    def text_findings(self, text, path=None):
+        assert path.startswith("track-record/log/")
+        return ["key-like string"] if re.search(r"secret\\w*: \\S{12,}", text) else []
+"""
+
+
+def test_what_the_check_on_commits_would_refuse_never_gets_into_the_log(here: dict) -> None:
+    # Review of 2026-12-23: a written line is final, so one false alarm would have stopped every later publication.
+    tool = here["data"].parent / "a folder" / "tool.py"
+    tool.parent.mkdir()
+    tool.write_text(TOOL)
+    hook = here["cwd"] / ".git" / "hooks" / "commit-msg"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\n#exec python3 '{tool}' --staged \"$1\"\nexit 0\n".replace("#exec", "exec"))
+    claim = "The drug works. Insulin secretion" + ": 24-week-data are due."  # in two parts for that same check
+    order = buy(101)
+
+    def managers(task):
+        return decisions("careful", {**order, "thesis": {**order["thesis"], "claim": claim}})
+
+    rnd = begin(here, "live-1", WED_8)
+    hook.chmod(0o644)  # git skips a hook that cannot be run; what counts here is what the log's writer asks
+    run_day(here, rnd, managers)
+    (decision,) = [e.record for e in Log.for_mode("live").entries() if e.kind == "decision"]
+    assert decision["thesis"]["claim"] == "The drug works. [removed]"
+    tool.unlink()
+    next_day(here, WED, THU_8)
+    with pytest.raises(RoundError, match="program is gone"):
+        begin(here, "live-2", THU_8)
+
+
+def test_a_refusal_by_the_check_on_commits_is_named_as_such(here: dict) -> None:
+    rnd = begin(here, "live-1", WED_8)
+    hook = here["cwd"] / ".git" / "hooks" / "pre-push"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\necho 'public check: 1 finding(s)'\nexit 1\n")
+    hook.chmod(0o755)
+    out = "\n".join(run_day(here, rnd, WAIT))
+    assert "NOT SENT" in out and "check on every commit and push refused it" in out
+    next_day(here, WED, THU_8)
+    with pytest.raises(RoundError, match="refused it"):
+        begin(here, "live-2", THU_8)

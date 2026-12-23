@@ -1,5 +1,6 @@
 # Plan: publishing for real (item (e), the last work before go-live)
-Date: 2026-12-23. Status: **agreed; the owner followed all four recommendations on 2026-12-23** (section 4). Nothing of this is built.
+Date: 2026-12-23. Status: **agreed; the owner followed all four recommendations on 2026-12-23** (section 4). **Section 2 is built (2026-12-23), not switched on;** section 3 is
+still to do, with the owner.
 Rules it follows: records 0003 (points 1, 2, 4) and 0004 (points 3, 4). This plan adds no new rule; it lists what
 the code still lacks, in the order to build it.
 
@@ -44,7 +45,8 @@ anything out, and the `LIVE` file is not made.
 
 ## 3. The day of the start
 In this order, with the owner: the start date in the README at least a day before; the live folder filled (the list
-of names, the pilot's 24 reports); the `LIVE` file; the funds started; the first round.
+of names, the pilot's 24 reports: `bobby-session fill-live`); the `LIVE` file; the funds started (`bobby-funds start
+--live`); the first round. The project folder must be on `main` and up to date.
 
 ## 4. Decided by the owner (2026-12-23)
 The owner followed every recommendation: **1 yes; 2 start with 24; 3 yes, narrow and with its own tests; 4 yes.**

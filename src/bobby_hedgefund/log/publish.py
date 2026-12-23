@@ -35,11 +35,19 @@ TRACK = "track-record"
 GROWS = ("forecasts.csv",)
 COMMIT_PREFIX = "Track record: "
 PILOT_REPO = "track-record-repo"
-NETWORK_SECONDS = 60  # how long git may take to fetch or to send
+NETWORK_SECONDS = 45  # how long git may take to fetch or to send
 
 
 class PublishError(Exception):
     pass
+
+
+class CheckRefused(PublishError):
+    """The check on every commit and push said no. Sending again will not help; somebody has to look."""
+
+
+class GitError(PublishError):
+    """git itself failed. Its words can hold a path: for the screen, not for the log."""
 
 
 class NotSent(PublishError):
@@ -63,9 +71,11 @@ def _git(repo: Path, *args: str, check: bool = True, timeout: float | None = Non
     try:
         done = subprocess.run(command, capture_output=True, text=True, env=env, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
-        raise PublishError(f"git {args[0]} took longer than {timeout:.0f} seconds") from None
+        raise GitError(f"git {args[0]} took longer than {timeout:.0f} seconds") from None
     if check and done.returncode != 0:
-        raise PublishError(f"git {args[0]} failed: {done.stderr.strip() or done.stdout.strip()}")
+        if "public check" in done.stdout + done.stderr:  # its findings name places, never values
+            raise CheckRefused("the check on every commit and push refused it; ask Claude to look at its findings")
+        raise GitError(f"git {args[0]} failed: {done.stderr.strip() or done.stdout.strip()}")
     return done.stdout
 
 
@@ -197,11 +207,33 @@ def send(repo: Path, remote: str = "origin", branch: str = "main") -> None:
 
 
 def _strangers(repo: Path, staging: Path) -> list[str]:
-    """Files in `track-record/` that git does not know and that are no copy of a prepared file: somebody put them
-    there by hand, so they are never deleted."""
-    found = _git(repo, "ls-files", "--others", "-z", "--", TRACK).split("\0")
-    names = [Path(name).relative_to(TRACK) for name in found if name]
-    return [n.as_posix() for n in names if not n.name.startswith(".") and not (staging / n).is_file()]
+    """Uncommitted changes in `track-record/` that this script cannot have made: somebody's own work, which is never
+    undone or deleted. The script's own leftovers are a hidden half-written copy, a whole or shorter copy of a prepared
+    file, or an older `HEAD`."""
+
+    def ours(rel: Path, data: bytes) -> bool:
+        if rel.as_posix() == HEAD:
+            return data.startswith(b'{"records":') and data.count(b"\n") <= 1
+        prepared = staging / rel
+        return prepared.is_file() and prepared.read_bytes().startswith(data)
+
+    out = []
+    # Per file its state, separated by zero bytes; without looking for renames, so that each entry is one path.
+    found = _git(repo, "status", "--porcelain", "-z", "-uall", "--no-renames", "--", TRACK).split("\0")
+    for state, name in ((entry[:2], entry[3:]) for entry in found if entry):
+        rel, path = Path(name).relative_to(TRACK), repo / name
+        if state == "??" and rel.name.startswith(".") and rel.name.rsplit("-", 1)[-1].isdigit():
+            continue
+        versions = [path.read_bytes()] if path.is_file() and not path.is_symlink() else []
+        if path.is_symlink():
+            out.append(rel.as_posix())
+            continue
+        if state[0] not in " ?D":  # also what stands ready to be committed, when that differs from the file
+            blob = subprocess.run(["git", "-C", str(repo), "show", f":{name}"], capture_output=True, check=False)
+            versions.append(blob.stdout)
+        if not all(ours(rel, data) for data in versions):
+            out.append(rel.as_posix())
+    return out
 
 
 def ready(repo: Path, staging: Path) -> list[str]:
@@ -212,11 +244,15 @@ def ready(repo: Path, staging: Path) -> list[str]:
     top = _git(repo, "rev-parse", "--show-toplevel", check=False).strip()
     if not top or Path(top).resolve() != repo.resolve():
         raise PublishError("this is not the top folder of the project's repository")
+    if _git(repo, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip() != "main":
+        raise PublishError("the project folder is not on the main branch; a real round runs the published code only")
+    if Path(_git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index.lock").strip()).exists():
+        raise PublishError("git is busy in the project folder, or was cut off there (its index.lock is still there)")
     strangers = _strangers(repo, staging)
     if strangers:
         raise PublishError(
-            f"{TRACK}/ holds {len(strangers)} file(s) that are no copy of a prepared file; look at them first, they "
-            "are not deleted by the script"
+            f"{TRACK}/ holds {len(strangers)} change(s) that are no copy of a prepared file; look at them first, the "
+            "script does not undo or delete them"
         )
     left = tidy(repo)
     if left:
@@ -232,19 +268,18 @@ def ready(repo: Path, staging: Path) -> list[str]:
     if waiting:
         if not contains(repo, "main", "origin/main"):
             raise PublishError(
-                "an earlier publication was never sent and main on GitHub has moved on since; the two must be "
-                "brought together by hand first"
+                "an earlier publication was never sent and main on GitHub has moved on since; ask Claude to run "
+                "`git pull --rebase` here (not a plain `git pull`), then start again"
             )
         try:
             send(repo)
+        except CheckRefused:
+            raise
         except PublishError:
             raise PublishError(
                 "an earlier publication could not be sent to GitHub; no new round before it is"
             ) from None
         notes.append(f"{len(waiting)} earlier publication commit(s) sent to GitHub now")
-    branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
-    if branch != "main":
-        raise PublishError("the project folder is not on the main branch; a real round runs the published code only")
     if _git(repo, "status", "--porcelain").strip():
         raise PublishError("the project folder has changes that are not committed")
     if _git(repo, "rev-parse", "main").strip() != _git(repo, "rev-parse", "origin/main").strip():

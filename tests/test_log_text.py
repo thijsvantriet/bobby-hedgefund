@@ -280,6 +280,17 @@ def test_a_date_is_not_the_move_of_a_share() -> None:
         "A $245 million company with one drug in phase 3.",
         "We put the worth of the company near $245 million.",
         "That is a small price tag, $245 million, for a late drug.",
+        # Found by the review of 2026-12-23:
+        "The equity value is about $245 million.",
+        "The company's value is $245 million.",
+        "The firm has a value of $245 million.",
+        "The takeover price is $245 million.",
+        "The company sells for $245 million.",
+        "You pay $245 million for the company.",
+        "At $245 million the company is cheap.",
+        "Investors pay $245 million for this pipeline.",
+        "The whole company is worth about two billion dollars.",
+        "The company is worth half a billion.",
     ],
 )
 def test_the_value_of_a_whole_company_is_sealed_in_any_words_also_near_an_amount_in_a_filing(said: str) -> None:
@@ -316,3 +327,23 @@ def test_an_amount_counts_only_for_the_company_whose_filing_states_it(tmp_path: 
         assert w.add("outcome", {"ref": 2, **outcome}, about=7654321).record["summary"] == "Cash was [sealed]."
         # A record that names no company at all: nothing is known, so it is sealed.
         assert w.add("correction", {"ref": 1, "text": said}).record["text"] == "Cash was [sealed]."
+
+
+def test_an_amount_in_words_is_sealed_and_numbers_of_other_things_are_not() -> None:
+    assert T.clean("Peak sales could reach two billion dollars.").text == "Peak sales could reach [sealed]."
+    assert T.clean("It has twenty-five million in cash.").text == "It has [sealed] in cash."
+    for said in ("About two million patients have the disease.", "Some three billion base pairs were read."):
+        assert T.clean(said).text == said
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        "Shareholders give approval to the merger by 30 June 2027",
+        "The company sells the entire business for cash before 2027-06-30",
+        "The company closes the sale of its whole business at or before 30 June 2027",
+        "The company sells its drug for a rare disease before 1 June",
+    ],
+)
+def test_a_date_does_not_make_an_event_a_price(event: str) -> None:
+    assert not T.price_defined(event)

@@ -390,6 +390,12 @@ def publish_day(rnd: Round, repo: Path | None = None) -> list[str]:
         # and seals every amount again, also those the log let through (pilot report, proposal 5).
         check = steps.text_check(rnd, sorted(analyst_answers(rnd)))
         text, cut = daypage.render(entries, rnd.day, rnd.mode, check)
+        if check.outside is not None:  # a line of the page that the check on commits would refuse is left out
+            lines = text.split("\n")
+            refused = [i for i, line in enumerate(lines) if check.outside(line)]
+            for i in refused:
+                lines[i] = "- [removed]"
+            text, cut = "\n".join(lines), cut + len(refused)
         page.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         write_new(page, text)
         if cut:
@@ -426,17 +432,23 @@ def publish_live(rnd: Round, staging: Path, names: private_names.PrivateNames, r
         commit, changes = publish.publish(staging, repo, rnd.mode, rnd.day, private_names=names, push=True)
     except publish.NotSent as exc:
         commit, changes, sent, why = exc.commit, exc.changes, False, str(exc)
-    commit = commit or publish.day_commit(repo, staging, rnd.day)
+    commit = publish.day_commit(repo, staging, rnd.day) or commit
     if commit is None:
         raise RoundError("the day's log is not in a commit; run `bobby-session publish` again")
     _save_published(rnd, commit, sent)
     out.append(f"day page written; {sum(c.kind != 'same' for c in changes)} file(s) committed ({commit[:12]})")
     out.append("sent: GitHub has it; the next round reads the time GitHub received it" if sent else f"NOT SENT: {why}")
+    size = (staging / forecasts.FILE).stat().st_size if (staging / forecasts.FILE).exists() else 0
+    if size > 800_000:
+        out.append("note: forecasts.csv nears 1 MB, where the check on every commit stops it: tell Claude")
+    if not sent:
+        rnd.note_step(8, "done", sent=False)
+        return [*out, "proof of time: left to the next stamp, which covers this day too", "NEXT: bobby-session end"]
     try:
-        completed = stamps.complete(staging)
         made = stamps.make(staging, rnd.day)
+        completed = stamps.complete(staging, rnd.day)
         publish.publish(
-            staging, repo, rnd.mode, rnd.day, private_names=names, push=sent, title=", proof of time",
+            staging, repo, rnd.mode, rnd.day, private_names=names, push=True, title=", proof of time",
             only=stamps.FOLDER + "/",
         )  # fmt: skip
         out.append(
@@ -447,7 +459,7 @@ def publish_live(rnd: Round, staging: Path, names: private_names.PrivateNames, r
         out.append("proof of time: committed, not sent yet; the next round sends it")
     except (publish.PublishError, OutputError, LogError, OSError) as exc:  # never a reason to stop the round
         out.append(f"proof of time: not made ({type(exc).__name__}); the next session tries again")
-    rnd.note_step(8, "done", sent=sent)
+    rnd.note_step(8, "done", sent=True)
     return [*out, "NEXT: bobby-session end"]
 
 

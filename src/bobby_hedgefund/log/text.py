@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import itertools
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -127,25 +127,97 @@ _PRICE = re.compile(
 )
 # The value of a whole company in other words than "market value" (review of 2026-12-23): such a figure can lie
 # close to an amount in a filing, so tracing alone would let it through.
+# Only an amount counts, not any figure: "the merger closes at the latest on 30 June 2027" is no value.
 _COMPANY = r"(?:company|business|firm|enterprise|biotech|drugmaker|developer)"
+_NUMBER_WORDS = (
+    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen"
+    r"|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|half|several|few)"
+)
+_IN_WORDS = (
+    r"\b(?:a\s+)?"
+    + _NUMBER_WORDS
+    + r"(?:[\s-]+(?:and\s+|a\s+)?"
+    + _NUMBER_WORDS
+    + r"){0,4}\s+(?:a\s+)?(?:million|billion)\b"
+)
+_AMOUNT = (
+    r"(?:(?:US\s?)?[$€£]\s?\d|\b(?:USD|EUR)\s?\d|\b\d[\d,.]*[\s-]?(?:million|billion|bn|mm|mn|m|b)\b"
+    r"|\b\d[\d,.]*\s(?:dollars|euros)\b|" + _IN_WORDS + r"|\ba\s+billion\b)"
+)
+_WORDED_MONEY = re.compile(_IN_WORDS + r"(?:\s+(?:US\s)?(?:dollars?|euros?))?", re.IGNORECASE)
+_THE = r"(?:the|this|that|its|a|an)\s+(?:whole\s+|entire\s+)?"
 _WORTH = re.compile(
     # "the whole company is worth about $2 billion", "buys the entire business for $300 million"
-    r"\b(?:whole|entire) " + _COMPANY + r"\b.{0,60}?\b(?:worth|for|at|costs?)\b.{0,30}?\d"
-    # "the company is currently worth $2 billion", "it could be worth 300 million" ("it is worth noting" is not one)
-    r"|\b(?:" + _COMPANY + r"|it)\s+(?:as a whole\s+|itself\s+)?(?:(?:is|was|are|be|being|remains?|now|currently|today"
-    r"|still|only|just|about|roughly|could|would|may|might|should|will)\s+){0,4}worth\b(?!\s+\w+ing\b).{0,30}?\d"
-    r"|\bworth of the (?:whole |entire )?" + _COMPANY + r"\b|\b" + _COMPANY + r"['\u2019]s worth\b"
+    r"\b(?:whole|entire) "
+    + _COMPANY
+    + r"\b.{0,60}?\b(?:worth|for|at|costs?)\b.{0,30}?"
+    + _AMOUNT
+    # "the company is currently worth $2 billion", "it could be worth 300 million"
+    + r"|\b(?:"
+    + _COMPANY
+    + r"|it)\s+(?:as a whole\s+|itself\s+)?(?:(?:is|was|are|be|being|remains?|now|currently|today"
+    r"|still|only|just|about|roughly|could|would|may|might|should|will)\s+){0,4}worth\b(?!\s+\w+ing\b).{0,30}?"
+    + _AMOUNT
+    # "the worth of the company", "the company's value is $2 billion", "the firm has a value of $2 billion"
+    + r"|\b(?:worth|value) of "
+    + _THE
+    + _COMPANY
+    + r"\b.{0,40}?"
+    + _AMOUNT
+    + r"|\b"
+    + _COMPANY
+    + r"['\u2019]s\s+(?:\w+\s+)?(?:worth|value|price)\b.{0,40}?"
+    + _AMOUNT
+    + r"|\b"
+    + _COMPANY
+    + r"\s+(?:has|had|carries|at|with)\s+(?:a|the)\s+(?:\w+\s+)?(?:value|price) of\b.{0,30}?"
+    + _AMOUNT
+    # "equity value", "takeover price", in either order
+    + r"|\b(?:equity value|(?:takeover|take-out|takeout|buyout|acquisition|purchase|asking) price|price tag)\b.{0,40}?"
+    + _AMOUNT
+    + r"|"
+    + _AMOUNT
+    + r".{0,40}?\b(?:equity value|(?:takeover|take-out|takeout|buyout|asking) price|price tag)\b"
+    # "the company sells for $2 billion", "it could be bought for $300 million"
+    r"|\b(?:"
+    + _COMPANY
+    + r"|it)\s+(?:\w+\s+){0,3}?(?:sells?|sold|goes|go|bought|acquired|purchased|taken over|costs?)\s+"
+    r"(?:(?:for|at)\s+)?(?:\w+\s+){0,2}?"
+    + _AMOUNT
+    # "you pay $2 billion for the company", "investors pay $2 billion for this pipeline", "buy the company for ..."
+    + r"|\b(?:pay(?:s|ing)?|paid|costs?|spends?)\s+(?:\w+\s+){0,2}?"
+    + _AMOUNT
+    + r".{0,25}?\bfor\s+"
+    + _THE
+    + r"(?:\w+\s+)?(?:"
+    + _COMPANY
+    + r"|pipeline|platform)\b"
+    r"|\b(?:buy(?:s|ing)?|bought|get|gets|acquires?|own)\s+"
+    + _THE
+    + _COMPANY
+    + r"\b.{0,25}?\b(?:for|at)\b.{0,20}?"
+    + _AMOUNT
+    # "at $2 billion the company is cheap"
+    + r"|\bat\s+(?:\w+\s+)?"
+    + _AMOUNT
+    + r"[^,;]{0,12},?\s+"
+    + _THE
+    + _COMPANY
+    + r"\b"
     # "all its shares together are worth $2 billion"
     r"|\b(?:all|all of|its|the)\s+(?:its\s+|the\s+)?(?:\w+\s+)?(?:shares|stock|equity)\s+"
-    r"(?:(?:together|combined|now|currently)\s+)*"
-    r"(?:is|are)\s+(?:\w+\s+)?worth\b.{0,30}?\d"
+    r"(?:(?:together|combined|now|currently)\s+)*(?:is|are)\s+(?:\w+\s+)?worth\b.{0,30}?"
+    + _AMOUNT
     # "the market values the company at $2 billion", "investors put it at $300 million"
-    r"|\bvalu(?:es?|ing)\s+(?:\S+\s+){1,5}?at\b.{0,30}?\d"
-    r"|\b(?:market|investors?|wall street|shareholders?)\s+(?:now\s+|currently\s+)?(?:puts?|prices?|gives?"
-    r"|assigns?|ascribes?)\b.{0,60}?\d"
-    r"|\bprice tag\b"
+    + r"|\bvalu(?:es?|ing)\s+(?:\S+\s+){1,5}?at\b.{0,30}?"
+    + _AMOUNT
+    + r"|\b(?:market|investors?|wall street|shareholders?)\s+(?:now\s+|currently\s+)?(?:puts?|prices?|gives?|assigns?"
+    r"|ascribes?)\b.{0,60}?"
+    + _AMOUNT
     # "a $300 million company", "a 2bn biotech"
-    r"|\ban?\s+(?:US\s?)?[$€£]?\s?\d[\d,.]*[\s-]?(?:million|billion|bn|mm|mn|m|b)(?:[\s-]dollar)?[\s-](?:\w+\s)?"
+    + r"|\ban?\s+"
+    + _AMOUNT
+    + r"[\d,.]*(?:\s?(?:million|billion|bn|mm|mn|m|b)\b)?(?:[\s-]dollar)?[\s-](?:\w+\s)?"
     + _COMPANY
     + r"\b(?!-|\s+(?:milestone|payment|loan|grant|contribution|facility|programme|program))",
     re.IGNORECASE,
@@ -367,6 +439,7 @@ def clean(
     copies: list[Copy] | None = None,
     known_amounts: set[int] | None = None,
     private: PrivateNames | None = None,
+    outside: Callable[[str], bool] | None = None,
 ) -> Cleaned:
     """The text as it may be public, and what was taken out of it."""
     known = known_amounts or set()
@@ -380,6 +453,11 @@ def clean(
             spans.append((start, end, REMOVED, Sealed(text[start:end], "other")))
     for start, end in sentences(text):
         sentence = text[start:end]
+        if outside is not None and outside(sentence):
+            # The check on every commit would refuse this sentence, and with it the whole publication, today and
+            # every day after: a written line is final. So it never gets into the log. Kept nowhere, like a key.
+            spans.append((start, end, REMOVED, Sealed(sentence, "secret", keep=False)))
+            continue
         if about_price(sentence):
             spans.append((start, end, SEALED, Sealed(sentence, "price")))
             continue
@@ -388,6 +466,10 @@ def clean(
             found += list(_BARE_AMOUNT.finditer(sentence))
         for money in found:
             if not traced(money_value(money), known):
+                spans.append((start + money.start(), start + money.end(), SEALED, Sealed(money.group(), "money")))
+        # An amount written in words cannot be looked up in a filing: in a sentence about money it is sealed.
+        for money in _WORDED_MONEY.finditer(sentence):
+            if _MONEY_TALK.search(sentence) or re.search(r"dollar|euro", money.group(), re.IGNORECASE):
                 spans.append((start + money.start(), start + money.end(), SEALED, Sealed(money.group(), "money")))
     if not spans:
         return Cleaned(text)
@@ -477,10 +559,12 @@ class TextCheck:
         sources: list[str] | None = None,
         known_amounts: dict[int, set[int]] | None = None,
         private: PrivateNames | None = None,
+        outside: Callable[[str], bool] | None = None,
     ) -> None:
         self.sources = sources or []
         self.known_amounts = known_amounts or {}
         self.private = private
+        self.outside = outside  # would the check on every commit refuse this text? (log/outside.py)
 
     def known(self, cik: int | None) -> set[int]:
         """The amounts the filings of this company state; none when a text is about no company in particular."""
@@ -502,7 +586,7 @@ class TextCheck:
         known = self.known(company.get("cik") if isinstance(company, dict) else about)
         removed: list[Sealed] = []
         for (container, key), text, found in zip(places, texts, copies, strict=True):
-            cleaned = clean(text, found, known, self.private)
+            cleaned = clean(text, found, known, self.private, self.outside)
             container[key] = cleaned.text
             removed += cleaned.removed
         if removed:
