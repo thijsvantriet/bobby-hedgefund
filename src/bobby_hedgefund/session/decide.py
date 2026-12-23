@@ -25,11 +25,11 @@ from ..funds.book import replay
 from ..funds.engine import Fund
 from ..funds.prices import PriceBook
 from ..funds.universe import covered_list
-from ..log import canon, forecasts, publish, records
+from ..log import canon, forecasts, publish, records, stamps
 from ..log import private as private_names
 from ..log import text as log_text
 from ..log.store import Entry, Log, LogError, Writer
-from ..universe.output import write_new
+from ..universe.output import OutputError, write_new
 from . import check, daypage, marker, steps, transcripts
 from . import round as rounds
 from .round import Collected, Round, RoundError
@@ -150,10 +150,10 @@ def write_forecasts(rnd: Round, writer: Writer, entries: list[Entry], mark: dict
         if e.kind == "forecast" and e.seq not in resolved
     }
 
-    def as_stored(forecast: dict[str, Any]) -> dict[str, Any]:
+    def as_stored(cik: int, forecast: dict[str, Any]) -> dict[str, Any]:
         """The forecast with its event as the log would store it: the log holds the cleaned text, so a repeat is
         compared on that (review of 2026-11-27). The long-quote part of the check is left out here."""
-        event = log_text.clean(forecast["event"], None, writer.check.known_amounts, writer.check.private).text
+        event = log_text.clean(forecast["event"], None, writer.check.known(cik), writer.check.private).text
         return {**forecast, "event": event}
 
     written = 0
@@ -164,7 +164,7 @@ def write_forecasts(rnd: Round, writer: Writer, entries: list[Entry], mark: dict
             assert got.answer is not None
             role = got.agent.removeprefix("bobby-")
             for forecast in got.answer.get("forecasts") or []:
-                stored_form = as_stored(forecast)
+                stored_form = as_stored(cik, forecast)
                 if (cik, role, stored_form["event"], forecast["by_date"], forecast["probability"]) in written_today:
                     continue
                 same = standing.get(repeat_key(cik, role, stored_form))
@@ -206,7 +206,7 @@ def write_forecasts(rnd: Round, writer: Writer, entries: list[Entry], mark: dict
                     **mark,
                 }
                 try:
-                    writer.add("outcome", body)
+                    writer.add("outcome", body, about=cik)
                     resolved.add(done["forecast"])
                 except LogError as exc:
                     notes.append(f"an outcome for company {cik} was not written: {exc}")
@@ -374,8 +374,9 @@ def decide(rnd: Round, cwd: Path, claude_code: str = "") -> list[str]:
     return [*out, "The day's records are written: from here they are final.", "NEXT: bobby-session publish"]
 
 
-def publish_day(rnd: Round) -> list[str]:
-    """Steps 7 and 8: the readable day page, checked once more, and the one commit."""
+def publish_day(rnd: Round, repo: Path | None = None) -> list[str]:
+    """Steps 7 and 8: the readable day page, checked once more, and the one commit. `repo`: this project's folder,
+    for a real round; the pilot commits in a repository of its own."""
     if not (rnd.round_dir / "decided.json").exists():
         raise RoundError("the day's records are not written yet: run `bobby-session decide` first")
     rnd.note_step(7, "begin")
@@ -396,8 +397,8 @@ def publish_day(rnd: Round) -> list[str]:
     forecasts.write(staging, entries)
     rnd.note_step(7, "done")
     rnd.note_step(8, "begin")
-    if rnd.mode != paths.PILOT:
-        raise RoundError("publishing for real is not switched on in this version")
+    if rnd.mode == paths.LIVE:
+        return publish_live(rnd, staging, names, repo or Path.cwd())
     repo = publish.pilot_repo(rnd.root)
     commit, changes = publish.publish(staging, repo, rnd.mode, rnd.day, private_names=names, push=False)
     if commit is None:
@@ -413,6 +414,48 @@ def publish_day(rnd: Round) -> list[str]:
         f"would have received it ({when})",
         "NEXT: bobby-session end",
     ]
+
+
+def publish_live(rnd: Round, staging: Path, names: private_names.PrivateNames, repo: Path) -> list[str]:
+    """The day's one commit in this repository, sent to GitHub at once and never forced; then the proof of time in
+    a commit of its own. A commit GitHub does not receive stays and is sent by the next start (record 0003): that
+    never holds up the end of the round."""
+    out: list[str] = []
+    sent, why = True, ""
+    try:
+        commit, changes = publish.publish(staging, repo, rnd.mode, rnd.day, private_names=names, push=True)
+    except publish.NotSent as exc:
+        commit, changes, sent, why = exc.commit, exc.changes, False, str(exc)
+    commit = commit or publish.day_commit(repo, staging, rnd.day)
+    if commit is None:
+        raise RoundError("the day's log is not in a commit; run `bobby-session publish` again")
+    _save_published(rnd, commit, sent)
+    out.append(f"day page written; {sum(c.kind != 'same' for c in changes)} file(s) committed ({commit[:12]})")
+    out.append("sent: GitHub has it; the next round reads the time GitHub received it" if sent else f"NOT SENT: {why}")
+    try:
+        completed = stamps.complete(staging)
+        made = stamps.make(staging, rnd.day)
+        publish.publish(
+            staging, repo, rnd.mode, rnd.day, private_names=names, push=sent, title=", proof of time",
+            only=stamps.FOLDER + "/",
+        )  # fmt: skip
+        out.append(
+            f"proof of time: {'asked for' if made else 'no server answered; the next stamp covers this day too'}"
+            + (f"; {completed} earlier one(s) completed" if completed else "")
+        )
+    except publish.NotSent:
+        out.append("proof of time: committed, not sent yet; the next round sends it")
+    except (publish.PublishError, OutputError, LogError, OSError) as exc:  # never a reason to stop the round
+        out.append(f"proof of time: not made ({type(exc).__name__}); the next session tries again")
+    rnd.note_step(8, "done", sent=sent)
+    return [*out, "NEXT: bobby-session end"]
+
+
+def _save_published(rnd: Round, commit: str, sent: bool) -> None:
+    target = rnd.round_dir / "published.json"
+    tmp = target.with_name(".published.json-partial")
+    tmp.write_text(json.dumps({"commit": commit, "sent": sent}) + "\n", encoding="utf-8")
+    tmp.replace(target)
 
 
 def _append_note(rnd: Round, text: str) -> None:
@@ -554,6 +597,14 @@ def summary_lines(rnd: Round, usage: dict[str, Any]) -> list[str]:
     out = [f"Bobby Hedgefund, round of {rnd.day} ({rnd.mode}): done in {usage['minutes_from_start_to_end']} minutes."]
     if rnd.dry_run:
         out.append(f"TRY-OUT: {rnd.dry_run}. Nothing of this counts.")
+    if rnd.mode == paths.LIVE:
+        done = json.loads((rnd.round_dir / "published.json").read_text(encoding="utf-8"))
+        out.append(
+            "Published: GitHub has the day's record."
+            if done.get("sent")
+            else "NOT PUBLISHED YET: GitHub did not receive the day's commit. It stays as it is; the next "
+            "/bobbyhedgefund-day sends it first (typing it again today only sends it)."
+        )
     for e in today:
         r = e.record
         if e.kind == "decision" and r["action"] != "nothing":

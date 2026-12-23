@@ -267,6 +267,9 @@ COMMON = {
 }
 
 
+PUBLICATION = fields({"session_day": day, "received": moment, "source": one_of("github", "local commit (pilot)")})
+
+
 def _kind(required: dict[str, Check], optional: dict[str, Check] | None = None) -> Check:
     return fields(required, {**COMMON, **(optional or {})})
 
@@ -283,9 +286,9 @@ KINDS: dict[str, Check] = {
             "code": CODE,
         },
         {
-            "previous_publication": fields(
-                {"session_day": day, "received": moment, "source": one_of("github", "local commit (pilot)")}
-            ),
+            "previous_publication": PUBLICATION,
+            # Days before that one whose time of receipt was not known earlier (sent late, or not found at the time).
+            "earlier_publications": many(PUBLICATION, 0, 400),
             "previous_conversation": fields({"session_day": day, "sha256": hex64}),
             "usage": fields(
                 {"session_day": day},

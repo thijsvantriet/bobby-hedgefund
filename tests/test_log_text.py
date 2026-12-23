@@ -222,7 +222,7 @@ def test_a_decision_is_cleaned_before_it_is_written_and_its_decision_fields_are_
     body["thesis"]["risks"] = "A loan of $75 million comes due. The shares fell 40% last month."
     body["saw"] = [{"n": 1, "source": "event report", "summary": "Our summary. It trades below its cash."}]
     before = {k: body[k] for k in ("fund", "action", "size_pct", "fill_rule")} | {"company": dict(body["company"])}
-    check = T.TextCheck([SOURCE], set())
+    check = T.TextCheck([SOURCE], {})
     check.clean_body("decision", body)
     assert {k: body[k] for k in before} == before
     assert body["thesis"]["edge"] == "We read: [removed] That is why."
@@ -265,3 +265,54 @@ def test_a_date_is_not_the_move_of_a_share() -> None:
         "The shares were 20-30% off.",
     ):
         assert T.clean(moved).text == "[sealed]", moved
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "The whole company is worth about $245 million.",
+        "At this level you can buy the entire business for $245 million.",
+        "The company is currently worth $245 million.",
+        "It could be worth 245 million dollars.",
+        "The market values the drug and everything else at $245 million.",
+        "Investors put the pipeline at $245 million.",
+        "All its shares together are worth $245 million.",
+        "A $245 million company with one drug in phase 3.",
+        "We put the worth of the company near $245 million.",
+        "That is a small price tag, $245 million, for a late drug.",
+    ],
+)
+def test_the_value_of_a_whole_company_is_sealed_in_any_words_also_near_an_amount_in_a_filing(said: str) -> None:
+    assert T.clean(said, None, {245_300_000}).text == "[sealed]"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "It is worth noting that $245 million of cash is left.",
+        "The company signed a deal worth $245 million.",
+        "The milestones are worth up to $245 million.",
+        "The whole company is focused on one drug, with $245 million in cash.",
+        "The company sells shares worth at least $245 million under its sales agreement.",
+        "Under the loan a $245 million company milestone is due.",
+    ],
+)
+def test_other_amounts_a_filing_states_stay(said: str) -> None:
+    assert T.clean(said, None, {245_300_000}).text == said
+
+
+def test_an_amount_counts_only_for_the_company_whose_filing_states_it(tmp_path: Path) -> None:
+    # Review of 2026-12-23: with all filings of the day in one heap about 65% of random amounts would pass.
+    said = "Cash was $245 million."
+    other = {"cik": 7654321, "name": "Other Example Inc", "ticker": "OTHR"}
+    check = T.TextCheck([], {forecast()["company"]["cik"]: {245_300_000}, 7654321: {90_000_000}})
+    log = make_log(tmp_path)
+    outcome = {"result": "yes", "resolved_on": "2027-02-02", "summary": said, "sources": []}
+    with log.writer(DAY1, clock(), check) as w:
+        own = w.add("forecast", {**forecast(), "reasoning": said})
+        wrong = w.add("forecast", {**forecast(), "company": other, "reasoning": said})
+        assert own.record["reasoning"] == said and wrong.record["reasoning"] == "Cash was [sealed]."
+        assert w.add("outcome", {"ref": 1, **outcome}, about=own.record["company"]["cik"]).record["summary"] == said
+        assert w.add("outcome", {"ref": 2, **outcome}, about=7654321).record["summary"] == "Cash was [sealed]."
+        # A record that names no company at all: nothing is known, so it is sealed.
+        assert w.add("correction", {"ref": 1, "text": said}).record["text"] == "Cash was [sealed]."

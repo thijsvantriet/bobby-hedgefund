@@ -327,8 +327,9 @@ def write_private_names(path: Path, hidden: list[Any]) -> int:
         known = {c.cik: c for c in private.load(path)}
     for company in hidden:
         earlier = known.get(company.cik)
+        more = [*(earlier.aliases if earlier else ()), *getattr(company, "aliases", ())]
         known[company.cik] = private.PrivateCompany(
-            company.cik, company.ticker, company.name, earlier.aliases if earlier else ()
+            company.cik, company.ticker, company.name, tuple(dict.fromkeys(more))
         )
     lines = [
         "# Companies that may not be named in public (docs/decisions/0006). Written by the session preparation;",

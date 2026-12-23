@@ -36,6 +36,11 @@ def check_mode(mode: str) -> str:
     return mode
 
 
+def current_mode() -> str:
+    """The mode of a round when nobody names one: live once the owner's go is there, the pilot before that."""
+    return LIVE if (data_dir() / LIVE_FILE).is_file() else PILOT
+
+
 def mode_root(mode: str) -> Path:
     """The folder a mode writes in: the data folder itself for live, `pilot/` inside it for the pilot."""
     check_mode(mode)

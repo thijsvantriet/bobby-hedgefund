@@ -34,6 +34,13 @@ dev = [
     "pytest>=9.1.1",
     "ruff>=0.17.1",
 ]
+timestamps = [
+    "opentimestamps-client>=0.8.0",
+]
+
+[tool.uv]
+# "timestamps": the OpenTimestamps program (LGPL), run as a separate program by log/stamps.py, never imported.
+default-groups = ["dev", "timestamps"]
 
 [tool.ruff]
 line-length = 120

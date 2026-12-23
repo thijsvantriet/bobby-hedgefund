@@ -29,7 +29,7 @@ from typing import Any
 from .. import paths
 from ..archive.store import iso, sha256_hex, utcnow
 from ..universe.output import write_new_bytes
-from . import canon, records
+from . import canon, records, stamps
 from . import text as text_check
 from .seal import SEAL_WHY, Sealed, is_sealed_form, seal_fingerprint, sealed_fields
 
@@ -346,6 +346,7 @@ class Log:
             except records.RecordError as exc:
                 report.problems.append(f"record {entry.seq} ({entry.file}, line {entry.line}): {exc}")
             kinds[entry.seq] = entry.kind
+        report.problems += stamps.problems(self.staging, [entry.sha256 for entry in entries])
         self._verify_sealed(entries, report, check_private)
         return report
 
@@ -454,7 +455,7 @@ class Writer:
             os.close(self._fd)
             self._fd = None
 
-    def add(self, kind: str, body: dict[str, Any]) -> Entry:
+    def add(self, kind: str, body: dict[str, Any], *, about: int | None = None) -> Entry:
         """Write one record. It is final the moment this returns.
 
         **An exception means that no public line was written.** Once the line is safely on disk this does not
@@ -462,7 +463,8 @@ class Writer:
         it. So a caller that tries again after an exception can never write the same decision twice.
 
         The record's free text is checked first (docs/decisions/0004, point 2): what may not be public is cut out
-        and sealed. `body` itself is not changed."""
+        and sealed. `body` itself is not changed. `about`: the SEC number of the company a record without a company
+        field is about (an outcome), so that an amount in it is looked up in that company's filings."""
         if self._fd is None:
             raise LogError("the writer is not open; use it inside `with`")
         clash = sorted(set(body) & set(RESERVED))
@@ -471,7 +473,7 @@ class Writer:
         body = copy.deepcopy(body)
         try:
             records.validate(kind, body)  # first, so that the text check works on a record of the right shape
-            self.check.clean_body(kind, body)
+            self.check.clean_body(kind, body, about)
             records.validate(kind, body)
             records.check_references(kind, body, self._kinds)
         except (records.RecordError, ValueError) as exc:

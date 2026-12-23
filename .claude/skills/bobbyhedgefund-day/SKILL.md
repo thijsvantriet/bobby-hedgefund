@@ -1,6 +1,6 @@
 ---
 name: bobbyhedgefund-day
-description: The daily round of Bobby Hedgefund (paper money; pilot). Only the owner starts it, by typing /bobbyhedgefund-day in a fresh session. Never start it yourself.
+description: The daily round of Bobby Hedgefund (paper money). Only the owner starts it, by typing /bobbyhedgefund-day in a fresh session. Never start it yourself.
 disable-model-invocation: true
 allowed-tools: Bash(uv run bobby-session *)
 ---
@@ -9,13 +9,15 @@ allowed-tools: Bash(uv run bobby-session *)
 
 **Paper money only. Nothing here is investment advice, and no real money is traded.**
 
-The round has started. Before you read this, a script did step 1: it checked that this is a fresh session and
-that last night's jobs ran, wrote down the start time and the data cut-off, and built the session folder. Its
-output:
+The round has started. Before you read this, a script did step 1: it checked that this is a fresh session, that
+last night's jobs ran and, for a real round, that this folder equals what is on GitHub; it wrote down the start time
+and the data cut-off, and built the session folder. Its output:
 
 ```!
 uv run bobby-session start --session-id "${CLAUDE_SESSION_ID}"
 ```
+
+The script also chooses between the pilot and the real round (the output says which); your part is the same in both.
 
 If that output starts with `NOT DONE`, the round did not start. Show the owner that line and stop: do nothing
 else, and do not try to repair anything.
@@ -51,7 +53,8 @@ Each command ends with a line `NEXT:` that names the next command. Follow those 
    `uv run bobby-session collect debate`; repeat `debate` until it says `NEXT: bobby-session managers`.
 5. `uv run bobby-session managers` (step 5), start what it prints, then `uv run bobby-session collect managers`.
 6. `uv run bobby-session decide` (step 6: from here the day's records are final)
-7. `uv run bobby-session publish` (steps 7 and 8)
+7. `uv run bobby-session publish` (steps 7 and 8). If it says `NOT SENT`, go on all the same: the commit is kept and
+   the next round sends it. Do not run any git command.
 8. `uv run bobby-session end` (step 9)
 
 Never wait for agents by yourself. A `collect` waits up to a minute and a half; when it says that answers may

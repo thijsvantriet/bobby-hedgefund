@@ -43,7 +43,7 @@ def every_kind(rule: str = records.FILL_RULE) -> list[tuple[str, dict[str, Any]]
 
 
 def test_the_page_seals_nothing_the_log_let_through(tmp_path: Path) -> None:
-    page, cut = write(tmp_path, every_kind(), TextCheck([], {245_300_000}))
+    page, cut = write(tmp_path, every_kind(), TextCheck([], {ACME["cik"]: {245_300_000}}))
     assert cut == 0 and "[sealed]" not in page and page.count("$245.3 million") == 2
     assert "Fill rule: filled at the first US market opening" in page and "filled at the opening of 2027-02-04" in page
     assert "Size asked: 6%; size allowed: 5%." in page
@@ -54,7 +54,7 @@ def test_the_page_seals_nothing_the_log_let_through(tmp_path: Path) -> None:
 def test_the_page_still_seals_what_no_filing_states(tmp_path: Path) -> None:
     # The log was written with the filing at hand, the page is made without: in doubt it seals.
     log = make_log(tmp_path)
-    with log.writer(DAY1, clock(), TextCheck([], {245_300_000})) as writer:
+    with log.writer(DAY1, clock(), TextCheck([], {ACME["cik"]: {245_300_000}})) as writer:
         for kind, body in every_kind():
             writer.add(kind, body)
     page, cut = daypage.render(log.entries(), DAY1, "live", TextCheck())
@@ -65,3 +65,17 @@ def test_the_page_still_seals_what_no_filing_states(tmp_path: Path) -> None:
 def test_no_limit_makes_the_page_seal_its_own_line(limit: str) -> None:
     for line in (f"  - **Refused** by a limit: {limit}.", f"  - **Cut down** by a limit: {limit}."):
         assert clean(line).text == line
+
+
+def test_the_page_looks_an_amount_up_in_the_filings_of_the_right_company(tmp_path: Path) -> None:
+    log = make_log(tmp_path)
+    knows = TextCheck([], {ACME["cik"]: {245_300_000}})
+    with log.writer(DAY1, clock(), knows) as writer:
+        writer.add("session_start", session_start())
+        writer.add("forecast", {**forecast(), "reasoning": CASH})
+        summary = {"ref": 2, "result": "yes", "resolved_on": "2027-02-02", "summary": CASH, "sources": []}
+        writer.add("outcome", summary, about=ACME["cik"])
+    page, cut = daypage.render(log.entries(), DAY1, "live", knows)
+    assert cut == 0 and page.count("$245.3 million") == 2
+    page, cut = daypage.render(log.entries(), DAY1, "live", TextCheck([], {7654321: {245_300_000}}))
+    assert cut == 2 and "$245.3" not in page

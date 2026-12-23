@@ -4,7 +4,8 @@ Three things are taken out of free text and sealed, so that a public line never 
 1. a quote that is too long (copied from a source file);
 2. anything from prices: a sentence with a share price, a market value, a figure per share, or something worked
    out from a price (a rise or fall, a ratio, "trades below its cash");
-3. any other amount of money that cannot be found in a filing among the session's inputs;
+3. any other amount of money that no filing of the company the text is about states (a filing of another company
+   does not count: on a day with many filings almost any amount would be in one of them);
 plus keys, e-mail addresses and paths of the home folder, which are kept nowhere.
 
 The patterns can miss an unusual wording. The agents are told the rules too, and in doubt the check seals.
@@ -122,6 +123,31 @@ _PRICE = re.compile(
     r"|price[\s-]to[\s-]|\b(?:upside|downside)\b|pric(?:ing|ed|es) in\b|\bis pricing\b"
     r"|market (?:is )?(?:implies|implying|assum\w+|expects?)"
     r"|\b(?:XBI|IBB|URTH|IWDA)\b",
+    re.IGNORECASE,
+)
+# The value of a whole company in other words than "market value" (review of 2026-12-23): such a figure can lie
+# close to an amount in a filing, so tracing alone would let it through.
+_COMPANY = r"(?:company|business|firm|enterprise|biotech|drugmaker|developer)"
+_WORTH = re.compile(
+    # "the whole company is worth about $2 billion", "buys the entire business for $300 million"
+    r"\b(?:whole|entire) " + _COMPANY + r"\b.{0,60}?\b(?:worth|for|at|costs?)\b.{0,30}?\d"
+    # "the company is currently worth $2 billion", "it could be worth 300 million" ("it is worth noting" is not one)
+    r"|\b(?:" + _COMPANY + r"|it)\s+(?:as a whole\s+|itself\s+)?(?:(?:is|was|are|be|being|remains?|now|currently|today"
+    r"|still|only|just|about|roughly|could|would|may|might|should|will)\s+){0,4}worth\b(?!\s+\w+ing\b).{0,30}?\d"
+    r"|\bworth of the (?:whole |entire )?" + _COMPANY + r"\b|\b" + _COMPANY + r"['\u2019]s worth\b"
+    # "all its shares together are worth $2 billion"
+    r"|\b(?:all|all of|its|the)\s+(?:its\s+|the\s+)?(?:\w+\s+)?(?:shares|stock|equity)\s+"
+    r"(?:(?:together|combined|now|currently)\s+)*"
+    r"(?:is|are)\s+(?:\w+\s+)?worth\b.{0,30}?\d"
+    # "the market values the company at $2 billion", "investors put it at $300 million"
+    r"|\bvalu(?:es?|ing)\s+(?:\S+\s+){1,5}?at\b.{0,30}?\d"
+    r"|\b(?:market|investors?|wall street|shareholders?)\s+(?:now\s+|currently\s+)?(?:puts?|prices?|gives?"
+    r"|assigns?|ascribes?)\b.{0,60}?\d"
+    r"|\bprice tag\b"
+    # "a $300 million company", "a 2bn biotech"
+    r"|\ban?\s+(?:US\s?)?[$€£]?\s?\d[\d,.]*[\s-]?(?:million|billion|bn|mm|mn|m|b)(?:[\s-]dollar)?[\s-](?:\w+\s)?"
+    + _COMPANY
+    + r"\b(?!-|\s+(?:milestone|payment|loan|grant|contribution|facility|programme|program))",
     re.IGNORECASE,
 )
 # "Shares" and "the stock"; "the share of patients" is no share on an exchange.
@@ -319,13 +345,13 @@ def amounts(text: str) -> set[int]:
 
 def about_price(sentence: str) -> bool:
     """Does this sentence say something about a price, a market value, an index fund, or a move of a share?"""
-    if _PRICE.search(sentence):
+    if _PRICE.search(sentence) or _WORTH.search(sentence):
         return True
     return bool(_SHARE.search(sentence) and _MOVE.search(sentence) and _FIGURE.search(sentence))
 
 
 def traced(value: int | None, known: set[int]) -> bool:
-    """Does a filing among the session's inputs state this amount (also when ours is rounded)?"""
+    """Is this one of the amounts the filings state (also when ours is rounded)?"""
     if value is None:
         return False
     return any(abs(value - k) * TRACE_MARGIN <= k for k in known)
@@ -333,7 +359,7 @@ def traced(value: int | None, known: set[int]) -> bool:
 
 def price_defined(event: str) -> bool:
     """Is this forecast event defined by a price? Such a forecast is refused: its outcome could not be published."""
-    return bool(_PRICE.search(event) or _PRICE_EVENT.search(event))
+    return bool(_PRICE.search(event) or _PRICE_EVENT.search(event) or _WORTH.search(event))
 
 
 def clean(
@@ -442,21 +468,28 @@ def _strings(value: Any, where: str = "") -> list[tuple[str, str]]:
 
 
 class TextCheck:
-    """The checks for one session: the source files the agents could read, the amounts their filings state, and
-    the companies that may not be named. Without any of these it still seals prices and removes keys."""
+    """The checks for one session: the source files the agents could read, the amounts each company's filings
+    state (by SEC number), and the companies that may not be named. Without any of these it still seals prices and
+    removes keys."""
 
     def __init__(
         self,
         sources: list[str] | None = None,
-        known_amounts: set[int] | None = None,
+        known_amounts: dict[int, set[int]] | None = None,
         private: PrivateNames | None = None,
     ) -> None:
         self.sources = sources or []
-        self.known_amounts = known_amounts or set()
+        self.known_amounts = known_amounts or {}
         self.private = private
 
-    def clean_body(self, kind: str, body: dict[str, Any]) -> dict[str, Any]:
+    def known(self, cik: int | None) -> set[int]:
+        """The amounts the filings of this company state; none when a text is about no company in particular."""
+        return self.known_amounts.get(cik, set()) if cik is not None else set()
+
+    def clean_body(self, kind: str, body: dict[str, Any], about: int | None = None) -> dict[str, Any]:
         """Clean every free-text field of a record in place and add what was taken out to its `removed` list.
+        An amount may stay when a filing of the record's own company states it; `about` names the company of a
+        record that has no company field (an outcome).
         Raises ValueError for a forecast whose event is defined by a price, and for a key, an address or a
         private company's name in a field that is not free text (there it cannot be cut out)."""
         if kind == "forecast" and isinstance(body.get("event"), str) and price_defined(body["event"]):
@@ -465,9 +498,11 @@ class TextCheck:
         places = [p for path in paths for p in _places(body, path.split("/"))]
         texts = [container[key] for container, key in places]
         copies = find_copies(texts, self.sources) if self.sources and texts else [[] for _ in texts]
+        company = body.get("company")
+        known = self.known(company.get("cik") if isinstance(company, dict) else about)
         removed: list[Sealed] = []
         for (container, key), text, found in zip(places, texts, copies, strict=True):
-            cleaned = clean(text, found, self.known_amounts, self.private)
+            cleaned = clean(text, found, known, self.private)
             container[key] = cleaned.text
             removed += cleaned.removed
         if removed:

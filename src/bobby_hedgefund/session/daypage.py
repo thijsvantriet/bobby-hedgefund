@@ -88,6 +88,18 @@ def _decision(r: dict[str, Any], after: list[Entry]) -> list[str]:
 def render(entries: list[Entry], day: date, mode: str, check: TextCheck) -> tuple[str, int]:
     """The page, and how many pieces of text the check took out of it."""
     today = [e for e in entries if e.day == day]
+    forecast_of = {e.seq: e.record for e in entries if e.kind == "forecast"}
+    taken = 0
+
+    def checked(record: dict[str, Any] | None, body: list[str]) -> list[str]:
+        """These lines as they may be public: an amount stays only when a filing of the record's own company
+        states it, as in the log."""
+        nonlocal taken
+        cik = (record or {}).get("company", {}).get("cik")
+        cleaned = clean("\n".join(body), None, check.known(cik), check.private)
+        taken += len(cleaned.removed)
+        return cleaned.text.split("\n")
+
     start = next((e.record for e in today if e.kind == "session_start"), None)
     lines = [f"# Bobby Hedgefund: {day.isoformat()}", "", DISCLAIMER, ""]
     if mode != "live":
@@ -112,7 +124,7 @@ def render(entries: list[Entry], day: date, mode: str, check: TextCheck) -> tupl
                 for x in today[i + 1 : i + 3]
                 if x.kind in ("order_refused", "order_reduced") and x.record["ref"] == e.seq
             ]
-            funds.setdefault(e.record["fund"], []).extend(_decision(e.record, after))
+            funds.setdefault(e.record["fund"], []).extend(checked(e.record, _decision(e.record, after)))
         elif e.kind == "no_decision":
             funds.setdefault(e.record["fund"], []).append(f"- **No decision today: {e.record['reason']}.**")
     for fund, body in funds.items():
@@ -125,17 +137,20 @@ def render(entries: list[Entry], day: date, mode: str, check: TextCheck) -> tupl
         for e in forecasts:
             r = e.record
             marked = " Make-or-break." if r["make_or_break"] else ""
-            lines.append(f"- {r['company']['name']}: {r['event'].rstrip('.')}, by {r['by_date']}.{marked}")
-            lines.append(f"  - Our probability: **{r['probability']}** ({r['role']}; record {e.seq}).")
+            body = [
+                f"- {r['company']['name']}: {r['event'].rstrip('.')}, by {r['by_date']}.{marked}",
+                f"  - Our probability: **{r['probability']}** ({r['role']}; record {e.seq}).",
+            ]
             if r.get("reasoning"):
-                lines.append(f"  - {r['reasoning']}")
+                body.append(f"  - {r['reasoning']}")
+            lines += checked(r, body)
     outcomes = [e for e in today if e.kind == "outcome"]
     if outcomes:
         lines += ["", "## Outcomes"]
-        lines += [
-            f"- Forecast {e.record['ref']}: **{e.record['result']}** ({e.record['resolved_on']}). {e.record['summary']}"
-            for e in outcomes
-        ]
+        for e in outcomes:
+            r = e.record
+            said = f"- Forecast {r['ref']}: **{r['result']}** ({r['resolved_on']}). {r['summary']}"
+            lines += checked(forecast_of.get(r["ref"]), [said])
     fills = [e for e in today if e.kind == "fill"]
     closed = [e for e in today if e.kind == "order_closed"]
     if fills or closed:
@@ -163,10 +178,12 @@ def render(entries: list[Entry], day: date, mode: str, check: TextCheck) -> tupl
                 "company_event": f"{r.get('event')} of {(r.get('company') or {}).get('name')}, "
                 f"effective {r.get('effective')}",
             }[e.kind]
-            lines.append(f"- {what}")
+            lines += checked(r, [f"- {what}"])
     lines += ["", "---", CREDIT, "", DISCLAIMER, ""]
     text = "\n".join(lines)
     # Once more through the check on written text: the page says nothing the log does not, but it is checked on
-    # its own all the same (docs/decisions/0004, "Differs from the spec", 4).
-    cleaned = clean(text, None, check.known_amounts, check.private)
-    return cleaned.text, len(cleaned.removed)
+    # its own all the same (docs/decisions/0004, "Differs from the spec", 4). Amounts were looked up per company
+    # above; this last look at the whole page is for prices, keys and names.
+    everything = {amount for found in check.known_amounts.values() for amount in found}
+    cleaned = clean(text, None, everything, check.private)
+    return cleaned.text, taken + len(cleaned.removed)
