@@ -195,6 +195,8 @@ The agents list what they lacked in every answer: 555 lines over the five days. 
 5. **Fewer sealed company figures** (added 2026-12-03). Find out why amounts a company reported itself are sealed
    on the day page (most likely they are not matched to the text of the filing that is cited), and let them
    through when they are; prices and anything worked out from prices stay sealed. Before the log goes public.
+   *Built 2026-12-23. The guess was wrong: the log had matched them; the page's own second check did not know the
+   filings, and it also sealed some of the page's own words (record 0004, update 2026-12-23).*
 
 ## Go or no-go
 **Recommendation (Claude, 2026-12-03): go for the setup as it is** (three AI funds, up to four deep analyses,

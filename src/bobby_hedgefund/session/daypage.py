@@ -4,6 +4,11 @@ It is made from the log and holds nothing the log does not: decisions with their
 forecasts, outcomes, and which orders were filled on which day. No price, no value, no return: those are sealed
 in the log and are not on the page either. The text goes through the same check as the log's own text once
 more before it is written.
+
+That check reads sentence by sentence, and "shares", "up" and a percentage in one sentence read as the move of a
+share. So the page's own words stay clear of it: a probability or a size is on a line of its own, never in one
+sentence with text of an agent or the name of a limit, and no fixed text says "opening price" (pilot report,
+proposal 5).
 """
 
 from __future__ import annotations
@@ -11,6 +16,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from ..log import records
 from ..log.store import Entry
 from ..log.text import TextCheck, clean
 
@@ -19,6 +25,12 @@ CREDIT = (
     "Sources: company filings from the U.S. Securities and Exchange Commission (EDGAR); trial records from "
     "ClinicalTrials.gov, as they stood at this day's data cut-off. Every statement about a trial or a filing is "
     "our own summary, not the wording of the source. This project is not affiliated with or endorsed by them."
+)
+
+# The rule of a real decision in words the check on written text lets through; the log holds the exact sentence.
+FILL_RULE = (
+    "filled at the first US market opening that is at least 30 minutes after GitHub received this publication, and "
+    "never on the session's own day when it started at or after 14:00 Amsterdam time (docs/decisions/0003, point 4)"
 )
 
 
@@ -43,7 +55,8 @@ def _decision(r: dict[str, Any], after: list[Entry]) -> list[str]:
         out += [
             f"  - Claim: {thesis['claim']}",
             f"  - What we believe that others do not: {thesis['edge']}",
-            f"  - Catalyst: {thesis['catalyst']}{when}; our probability: {thesis['probability']}",
+            f"  - Catalyst: {thesis['catalyst']}{when}",
+            f"  - Our probability: {thesis['probability']}",
             f"  - Risks: {thesis['risks']}",
             f"  - We sell if: {thesis['sell_if']}",
         ]
@@ -64,10 +77,11 @@ def _decision(r: dict[str, Any], after: list[Entry]) -> list[str]:
         elif e.kind == "order_reduced":
             to = e.record["allowed_pct"]
             shown = to if isinstance(to, str) else "a smaller size (sealed: it follows from prices)"
-            out.append(f"  - **Cut down** by a limit ({e.record['limit']}): from {e.record['asked_pct']} to {shown}.")
+            out.append(f"  - **Cut down** by a limit: {e.record['limit']}.")
+            out.append(f"  - Size asked: {e.record['asked_pct']}; size allowed: {shown}.")
     if r.get("saw"):
         out += ["  - What we saw:", *["  " + line for line in _sources(r["saw"])]]
-    out.append(f"  - Fill rule: {r['fill_rule']}")
+    out.append(f"  - Fill rule: {FILL_RULE if r['fill_rule'] == records.FILL_RULE else r['fill_rule']}")
     return out
 
 
@@ -111,10 +125,8 @@ def render(entries: list[Entry], day: date, mode: str, check: TextCheck) -> tupl
         for e in forecasts:
             r = e.record
             marked = " Make-or-break." if r["make_or_break"] else ""
-            lines.append(
-                f"- {r['company']['name']}: {r['event']}, by {r['by_date']}: **{r['probability']}** "
-                f"({r['role']}; record {e.seq}).{marked}"
-            )
+            lines.append(f"- {r['company']['name']}: {r['event'].rstrip('.')}, by {r['by_date']}.{marked}")
+            lines.append(f"  - Our probability: **{r['probability']}** ({r['role']}; record {e.seq}).")
             if r.get("reasoning"):
                 lines.append(f"  - {r['reasoning']}")
     outcomes = [e for e in today if e.kind == "outcome"]
@@ -130,7 +142,7 @@ def render(entries: list[Entry], day: date, mode: str, check: TextCheck) -> tupl
         lines += ["", "## Booked in this session"]
         lines += [
             f"- {e.record['fund']}: order {e.record['ref']} ({e.record['side']} {e.record['company']['name']}) filled "
-            f"at the opening price of {e.record['fill_day']}."
+            f"at the opening of {e.record['fill_day']}."
             for e in fills
         ]
         lines += [

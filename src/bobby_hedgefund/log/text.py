@@ -99,8 +99,9 @@ _MONEY = re.compile(
     re.IGNORECASE,
 )
 # An amount written without a currency ("peak sales of 2B", "300M in cash"): money when the sentence is about money.
+# "424B" is the SEC's form name for a prospectus, not 424 billion (pilot: sealed on five days).
 _BARE_AMOUNT = re.compile(
-    rf"\b(?P<a>{_NUMBER})\s?(?P<au>thousand|million|billion|trillion|bn|mm|mn|M|B|K)\b(?P<b>)(?P<bu>)"
+    rf"\b(?!424B\b)(?P<a>{_NUMBER})\s?(?P<au>thousand|million|billion|trillion|bn|mm|mn|M|B|K)\b(?P<b>)(?P<bu>)"
 )
 _MONEY_TALK = re.compile(
     r"\b(?:sales|revenues?|cash|market|cap|worth|rais(?:e|ed|es|ing)|funding|financing|costs?|pric\w*|deals?"
