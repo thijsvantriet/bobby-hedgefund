@@ -266,6 +266,11 @@ sealed pieces. The rules for what is public did not change. Three mistakes did i
   probability and size on its own line. The log keeps the exact sentence of the fill rule.
 - **"424B"**, the SEC's name for a prospectus, was read as 424 billion.
 
+- **A date on the line** ("by 2027-06-01") made "new shares equal to 4%" read as a move of -06 (found by the review).
+
+Accepted: a pilot forecast stored with "[sealed]" for "424B" no longer counts as the same when it is repeated word
+for word. The real log starts empty, so it is not affected.
+
 Measured by making the pilot's pages again (nothing on disk was changed): 41, 17 and 30 became 5, 1 and 0. No
 amount that became visible lies within 2% of the market value of an analysed company. A test makes a page with
 the lines a decision, a limit, a forecast and a fill give, and fails when the page seals what the log let through.

@@ -15,6 +15,7 @@ from bobby_hedgefund.session import daypage
 
 # Said in the pilot in much the same words: no price in it, but one percentage away from reading like one.
 OFFERING = "The company sells new shares of its common stock under its shelf, up to the number it registered"
+HOLDERS = "Holders approve new shares equal to 4% of the total"
 CASH = "Cash was $245.3 million at the end of the quarter."
 
 
@@ -27,7 +28,7 @@ def write(tmp_path: Path, bodies: list[tuple[str, dict[str, Any]]], check: TextC
 
 
 def every_kind(rule: str = records.FILL_RULE) -> list[tuple[str, dict[str, Any]]]:
-    talk = {"claim": CASH, "edge": OFFERING, "catalyst": OFFERING, "risks": OFFERING, "sell_if": OFFERING}
+    talk = {"claim": CASH, "edge": OFFERING, "catalyst": HOLDERS, "risks": OFFERING, "sell_if": OFFERING}
     sealed = {"basis": Sealed({"value": 1})}
     common = {"ref": 2, "fund": "careful", "company": dict(ACME), "limit": "per-stock limit", "asked_pct": "6%"}
     return [
@@ -35,6 +36,7 @@ def every_kind(rule: str = records.FILL_RULE) -> list[tuple[str, dict[str, Any]]
         ("decision", decision(fill_rule=rule, thesis={**thesis(), **talk})),
         ("order_reduced", {**common, "allowed_pct": "5%", **sealed}),
         ("forecast", {**forecast("3%"), "event": OFFERING + ".", "reasoning": CASH}),
+        ("forecast", {**forecast("3%"), "event": HOLDERS}),
         ("fill", fill(2)),
         ("decision", decision("sell", None, fill_rule=rule, reason=OFFERING)),
     ]

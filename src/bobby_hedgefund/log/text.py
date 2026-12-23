@@ -130,7 +130,9 @@ _MOVE = re.compile(
     r"\b(?:rose|risen|rise|fell|fallen|fall|dropp?ed|drop|gain(?:ed|s)?|jump(?:ed|s)?|plung(?:ed|es?)|surg(?:ed|es?)"
     r"|declin(?:ed|es?)|los[te]|lost|rall(?:y|ied)|soar(?:ed|s)?|slump(?:ed|s)?|sank|climb(?:ed|s)?|up|down|run|ran"
     r"|halv(?:ed|es?)|doubl(?:ed|es?)|tripl(?:ed|es?)|return(?:ed|s)?|outperform(?:ed|s)?|underperform(?:ed|s)?"
-    r"|below|above|off|since|peak|high|low|rebound(?:ed|s)?|recover(?:ed|s)?|sell[\s-]?off|crash(?:ed)?)\b|[+\u2212-]\s?\d",
+    r"|below|above|off|since|peak|high|low|rebound(?:ed|s)?|recover(?:ed|s)?|sell[\s-]?off|crash(?:ed)?)\b"
+    # "-20%" is a move; the "-06" and "-01" of the date 2027-06-01 are not
+    r"|(?!(?<=\b\d{4})-\d{2}-\d{2}\b)(?!(?<=\b\d{4}-\d{2})-\d{2}\b)[+\u2212-]\s?\d",
     re.IGNORECASE,
 )
 _FIGURE = re.compile(
