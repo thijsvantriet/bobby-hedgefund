@@ -159,7 +159,7 @@ the fill rule under every decision. The rules did not change. The pilot's three-
 and the owner followed all four of its recommendations the same day**: docs/plans/PUBLISHING-FOR-REAL.md; nothing
 of it is built.
 
-2026-12-23: **publishing for real is built, not switched on** (branch `publishing-for-real`; records 0003 and 0004,
+2026-12-23: **publishing for real is built, not switched on** (PR #38; records 0003 and 0004,
 updates 2026-12-23). A real round now checks that it runs the published code, sends its one commit to GitHub, reads
 back when GitHub received it, and asks for an independent proof of time. An amount of money stays public only when
 a filing of that same company states it. The rehearsal (several days in a row, no internet, crashes, code on `main`
