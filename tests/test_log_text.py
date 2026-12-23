@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -222,7 +223,7 @@ def test_a_decision_is_cleaned_before_it_is_written_and_its_decision_fields_are_
     body["thesis"]["risks"] = "A loan of $75 million comes due. The shares fell 40% last month."
     body["saw"] = [{"n": 1, "source": "event report", "summary": "Our summary. It trades below its cash."}]
     before = {k: body[k] for k in ("fund", "action", "size_pct", "fill_rule")} | {"company": dict(body["company"])}
-    check = T.TextCheck([SOURCE], set())
+    check = T.TextCheck([SOURCE], {})
     check.clean_body("decision", body)
     assert {k: body[k] for k in before} == before
     assert body["thesis"]["edge"] == "We read: [removed] That is why."
@@ -265,3 +266,102 @@ def test_a_date_is_not_the_move_of_a_share() -> None:
         "The shares were 20-30% off.",
     ):
         assert T.clean(moved).text == "[sealed]", moved
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "The whole company is worth about $245 million.",
+        "At this level you can buy the entire business for $245 million.",
+        "The company is currently worth $245 million.",
+        "It could be worth 245 million dollars.",
+        "The market values the drug and everything else at $245 million.",
+        "Investors put the pipeline at $245 million.",
+        "All its shares together are worth $245 million.",
+        "A $245 million company with one drug in phase 3.",
+        "We put the worth of the company near $245 million.",
+        "That is a small price tag, $245 million, for a late drug.",
+        # Found by the review of 2026-12-23:
+        "The equity value is about $245 million.",
+        "The company's value is $245 million.",
+        "The firm has a value of $245 million.",
+        "The takeover price is $245 million.",
+        "The company sells for $245 million.",
+        "You pay $245 million for the company.",
+        "At $245 million the company is cheap.",
+        "Investors pay $245 million for this pipeline.",
+        "The whole company is worth about two billion dollars.",
+        "The company is worth half a billion.",
+        "ABC is worth $245 million.",
+        "ABC's value is $245 million.",
+        "ABC sells for $245 million.",
+        "ABC is valued by the market at $245 million.",
+        "The group is worth $245 million.",
+        "This is a two-billion-dollar company.",
+    ],
+)
+def test_the_value_of_a_whole_company_is_sealed_in_any_words_also_near_an_amount_in_a_filing(said: str) -> None:
+    assert T.clean(said, None, {245_300_000}).text == "[sealed]"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "It is worth noting that $245 million of cash is left.",
+        "The company signed a deal worth $245 million.",
+        "The milestones are worth up to $245 million.",
+        "The whole company is focused on one drug, with $245 million in cash.",
+        "The company sells shares worth at least $245 million under its sales agreement.",
+        "Under the loan a $245 million company milestone is due.",
+    ],
+)
+def test_other_amounts_a_filing_states_stay(said: str) -> None:
+    assert T.clean(said, None, {245_300_000}).text == said
+
+
+def test_an_amount_counts_only_for_the_company_whose_filing_states_it(tmp_path: Path) -> None:
+    # Review of 2026-12-23: with all filings of the day in one heap about 65% of random amounts would pass.
+    said = "Cash was $245 million."
+    other = {"cik": 7654321, "name": "Other Example Inc", "ticker": "OTHR"}
+    check = T.TextCheck([], {forecast()["company"]["cik"]: {245_300_000}, 7654321: {90_000_000}})
+    log = make_log(tmp_path)
+    outcome = {"result": "yes", "resolved_on": "2027-02-02", "summary": said, "sources": []}
+    with log.writer(DAY1, clock(), check) as w:
+        own = w.add("forecast", {**forecast(), "reasoning": said})
+        wrong = w.add("forecast", {**forecast(), "company": other, "reasoning": said})
+        assert own.record["reasoning"] == said and wrong.record["reasoning"] == "Cash was [sealed]."
+        assert w.add("outcome", {"ref": 1, **outcome}, about=own.record["company"]["cik"]).record["summary"] == said
+        assert w.add("outcome", {"ref": 2, **outcome}, about=7654321).record["summary"] == "Cash was [sealed]."
+        # A record that names no company at all: nothing is known, so it is sealed.
+        assert w.add("correction", {"ref": 1, "text": said}).record["text"] == "Cash was [sealed]."
+
+
+def test_an_amount_in_words_is_sealed_and_numbers_of_other_things_are_not() -> None:
+    assert T.clean("Peak sales could reach two billion dollars.").text == "Peak sales could reach [sealed]."
+    assert T.clean("It has twenty-five million in cash.").text == "It has [sealed] in cash."
+    for said in ("About two million patients have the disease.", "Some three billion base pairs were read."):
+        assert T.clean(said).text == said
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        "Shareholders give approval to the merger by 30 June 2027",
+        "The company sells the entire business for cash before 2027-06-30",
+        "The company closes the sale of its whole business at or before 30 June 2027",
+        "The company sells its drug for a rare disease before 1 June",
+        "The company sells at least $100 million of ABC-101 in 2027",
+        "The company sells $300 million of convertible notes by June 2027",
+        "It costs $5 million to run the trial",
+        "The company pays $20 million for the platform licence by June 2027",
+        "The priority review voucher is sold for at least $100 million by June 2027",
+    ],
+)
+def test_a_date_does_not_make_an_event_a_price(event: str) -> None:
+    assert not T.price_defined(event)
+
+
+def test_a_long_row_of_figures_does_not_slow_the_check_down() -> None:
+    began = time.perf_counter()
+    T.clean("The company " + "1," * 8000)
+    assert time.perf_counter() - began < 2

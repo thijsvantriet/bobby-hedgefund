@@ -306,6 +306,28 @@ Two gaps the agents named every day of the pilot ("lacked" in their answers, `ro
   (in time that is every company, some 6,000 filings a day). Measured on the real data of 2026-11-27: 120
   earlier filings for 10 companies; the folder is built in about 20 seconds.
 
+## Update 2026-12-23: the real round is built (not switched on)
+Plan: docs/plans/PUBLISHING-FOR-REAL.md. The rules above did not change; this is how the code keeps them.
+- **Start checks (point 1).** After the checks on the session itself, and only on `main` (checked first, unlike the
+  order of point 1, so that nothing is touched on another branch): leftovers in `track-record/` are removed (a new
+  or changed file there that is no copy of a prepared one is never undone: the start refuses and says so); publications GitHub has
+  not received are sent; then the start refuses unless the folder is on `main`, without changes, and equal to `main`
+  on GitHub. It never updates the code by itself: when GitHub is ahead it asks for `git pull`.
+- **One case needs a person:** a publication that was never sent while `main` on GitHub got newer code. Sending
+  would need a merge, which is no publication, so the start refuses and names the command (`git pull --rebase`).
+- **Typing the command again on a day that is done** starts no second round, but does send a commit that was not
+  received.
+- **A crash between the commit and the last step** counts as a published round: no restart, no second round.
+- **Which code decides the mode.** With the file `LIVE` in the data folder the command runs the real round, without it
+  the pilot. A running round keeps the mode it began in. A try-out is always the pilot's.
+- **The list of companies that may not be named** takes over every company of the pilot's list at each start. When
+  the live list is gone the start refuses.
+- **A real day that has decided is closed** for the `bobby-funds` commands: a line added later would be published
+  later, and that would move the fill day of that day's orders.
+- **The first real round prepares much more** than a pilot day (measured 2026-12-23: 299 new and 1,493 earlier
+  filings, one to one and a half minutes). Claude Code's usual limit for a command is two minutes, so the project's
+  settings allow five; the search for names and the unpacking of filings were made faster, with the same result.
+
 ## Sources
 Read on 2026-11-17 unless noted.
 - Claude Code documentation: [skills and typed commands](https://code.claude.com/docs/en/skills.md),

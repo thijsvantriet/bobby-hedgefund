@@ -221,26 +221,26 @@ class PrivateNames:
         self.companies = companies
         self._patterns = [_patterns(c) for c in companies]
         # Plain pieces of text one of which every mention must hold (the number, the ticker, the first word of
-        # a name). A long text is searched for these first, which is fast; only a text that holds one is then
-        # looked at closely with the patterns.
-        needles: set[str] = set()
+        # a name). A long text is searched for these first, which is fast; only for a company of which the text
+        # holds one are the patterns used, which are slow.
+        self._needles: list[tuple[str, ...]] = []
         for c in companies:
-            needles.add(str(c.cik))
+            needles = {str(c.cik)}
             if c.ticker:
                 needles.add(c.ticker.lower())
             for form in [*short_names(c.name), *c.aliases]:
                 words = [w for w in re.split(r"[\s,.\-]+", form) if w]
                 if words:
                     needles.add(words[0].lower())
-        self._needles = sorted(needles)
+            self._needles.append(tuple(sorted(needles)))
 
     def spans(self, text: str) -> list[tuple[int, int, int]]:
         """(start, end, number in the list) of every mention in `text`, none overlapping another."""
         found: list[tuple[int, int, int]] = []
         lowered = text.lower()
-        if not any(needle in lowered for needle in self._needles):
-            return found
-        for n, patterns in enumerate(self._patterns, start=1):
+        for n, (needles, patterns) in enumerate(zip(self._needles, self._patterns, strict=True), start=1):
+            if not any(needle in lowered for needle in needles):
+                continue
             for pattern in patterns:
                 found += [(m.start(), m.end(), n) for m in pattern.finditer(text)]
         # A name is found in several of its forms at once ("X Devices" inside "X Devices Inc"): pieces that

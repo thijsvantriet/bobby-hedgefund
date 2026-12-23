@@ -33,6 +33,13 @@ def _session_day(args: argparse.Namespace) -> date:
     return date.fromisoformat(args.day) if args.day else utcnow().astimezone(calendar.AMSTERDAM).date()
 
 
+def _writable(mode: str, day: date) -> None:
+    """A real day whose round has decided is closed: a line added afterwards would be published later, and the time of
+    publication, and with it the fill day of that day's orders, would move."""
+    if mode == paths.LIVE and (paths.mode_root(mode) / "rounds" / day.isoformat() / "decided.json").exists():
+        raise LogError(f"the real round of {day} has decided; nothing is added to that day")
+
+
 def _cutoff(args: argparse.Namespace) -> datetime:
     return datetime.fromisoformat(args.cutoff.replace("Z", "+00:00")) if getattr(args, "cutoff", None) else utcnow()
 
@@ -125,6 +132,7 @@ def cmd_start(args: argparse.Namespace) -> int:
         return 1
     log = Log.for_mode(mode)
     day = _session_day(args)
+    _writable(mode, day)
     with log.writer(day) as writer:
         writer.add("funds_start", {"day": day.isoformat(), "funds": names, "cash_cents": engine.START_CASH_CENTS})
         if dice.NAME in names:
@@ -144,6 +152,7 @@ def cmd_start(args: argparse.Namespace) -> int:
 def cmd_book(args: argparse.Namespace) -> int:
     mode = _mode(args)
     log = Log.for_mode(mode)
+    _writable(mode, _session_day(args))
     with log.writer(_session_day(args)) as writer:
         booker, _ = book_step(log, writer, mode, _cutoff(args), _universe(args))
     report = booker.report
@@ -167,6 +176,7 @@ def cmd_draw(args: argparse.Namespace) -> int:
     day = _session_day(args)
     prices = PriceBook(paths.data_dir() / "prices", cutoff)
     covered = covered_list(root / "reports") & universe.buyable()
+    _writable(mode, day)
     with log.writer(day) as writer:
         books = replay(log)
         dice_books = dice.DiceBooks.load(log, root / "books" / "dice")

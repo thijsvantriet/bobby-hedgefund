@@ -105,8 +105,9 @@ class Replayer:
         elif kind == "session_start":
             day = date.fromisoformat(rec["session_day"])
             books.starts[day] = _time(rec["start_time"])
-            previous = rec.get("previous_publication")
-            if previous:
+            for previous in [*rec.get("earlier_publications", []), rec.get("previous_publication")]:
+                if not previous:
+                    continue
                 books.received[date.fromisoformat(previous["session_day"])] = _time(previous["received"])
         elif kind == "decision":
             if rec["action"] == "nothing" or rec["fund"] not in books.funds:

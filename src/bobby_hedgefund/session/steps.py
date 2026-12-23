@@ -26,7 +26,7 @@ from ..funds.book import Books, replay
 from ..funds.prices import PriceBook
 from ..funds.universe import Universe, covered_list
 from ..funds.universe import load as load_universe
-from ..log import canon, private, records
+from ..log import canon, outside, private, publish, received, records
 from ..log.store import Log
 from ..log.text import TextCheck
 from ..universe.output import write_new
@@ -61,9 +61,11 @@ def text_check(rnd: Round, companies: list[int] | None = None) -> TextCheck:
     that were analysed, the texts the agents could read (for the long-quote check) and the amounts they state."""
     from ..log import text as log_text
 
+    # The pilot is never sent, so nothing of it has to pass the check on commits.
+    ask = outside.rules(Path.cwd(), outside.day_path(rnd.day)) if rnd.mode == paths.LIVE else None
     names = private.PrivateNames(private.load(rnd.root / private.FILE))
     sources: list[str] = []
-    known: set[int] = set()
+    known: dict[int, set[int]] = {}  # per company: an amount counts only in a text about that same company
     for cik in companies or []:
         folder = rnd.session_dir / "companies" / str(cik)
         for path in sorted(folder.rglob("*")):
@@ -75,8 +77,8 @@ def text_check(rnd: Round, companies: list[int] | None = None) -> TextCheck:
             # from prices, and our own report.md may hold the market analyst's price talk: neither may make an
             # amount in written text public (review of 2026-11-27).
             if path.parent.name == "filings":
-                known |= log_text.amounts(text)
-    return TextCheck(sources, known, names)
+                known.setdefault(cik, set()).update(log_text.amounts(text))
+    return TextCheck(sources, known, names, ask)
 
 
 def session_universe(rnd: Round) -> Universe:
@@ -257,6 +259,51 @@ def rate_limits(saved_since: datetime, now: datetime | None = None) -> dict[str,
         return None
 
 
+def check_live_names(root: Path) -> None:
+    """The list of companies that may not be named only grows. A real round never starts with a list made anew:
+    that would forget a company that has left the XBI fund since. Names only the pilot's list holds (a try-out can
+    add one) are taken over."""
+    if not (root / private.FILE).exists():
+        raise RoundError(
+            "the live folder has no list of companies that may not be named: put it back from the backup, or, before "
+            "the first real round, run `bobby-session fill-live`"
+        )
+    pilots = paths.data_dir() / paths.PILOT / private.FILE
+    if pilots.exists():
+        prep.write_private_names(root / private.FILE, private.load(pilots), newer=False)
+
+
+def adopt_published(root: Path, repo: Path, staging: Path) -> None:
+    """A round that broke off between its commit and its last step is a published round: note that."""
+    for decided in sorted((root / "rounds").glob("*/decided.json")):
+        target = decided.with_name("published.json")
+        commit = publish.day_commit(repo, staging, date.fromisoformat(decided.parent.name))
+        if not target.exists() and commit:
+            write_new(target, json.dumps({"commit": commit, "sent": True}) + "\n")
+
+
+def publications(entries: list[Any], repo: Path, staging: Path, today: date, just_sent: bool) -> dict[str, Any]:
+    """The times GitHub received the publications of earlier days, for every day the log has no time of yet. They
+    come from GitHub's own list only; a day that is not in it is left out, and the books wait for it."""
+    starts = {date.fromisoformat(e.record["session_day"]) for e in entries if e.kind == "session_start"}
+    known = {
+        date.fromisoformat(p["session_day"])
+        for e in entries
+        if e.kind == "session_start"
+        for p in [*e.record.get("earlier_publications", []), e.record.get("previous_publication")]
+        if p
+    }
+    wanted = sorted(d for d in starts - known if d < today)
+    found = received.times(repo, staging, wanted, just_sent=just_sent)
+    said = [{"session_day": d.isoformat(), "received": iso(found[d]), "source": "github"} for d in sorted(found)]
+    out: dict[str, Any] = {}
+    if said:
+        out["previous_publication"] = said[-1]
+    if said[:-1]:
+        out["earlier_publications"] = said[:-1]
+    return out
+
+
 def _save_limits_at_start(rnd: Round, now: datetime) -> None:
     """The figures at the start, kept with the round (spec, section 7): those saved in the last ten minutes (a
     fresh session's status line may not have saved yet when the round starts). The first start of a day keeps
@@ -323,6 +370,8 @@ def _start(
             raise RoundError(f"{why}: a round needs a fresh session (a new one, or /clear)")
         out.append(f"note: {why}; accepted only because this is a try-out")
     used = _read_lines(root / "rounds" / "sessions.jsonl")
+    if mode == paths.LIVE:  # a session that did a pilot round has read things too
+        used += _read_lines(paths.data_dir() / paths.PILOT / "rounds" / "sessions.jsonl")
     if any(line["session_id"] == session_id for line in used):
         raise RoundError("this session has started a round before; every round starts in a fresh session")
     project = project or transcripts.project_folder(cwd)
@@ -330,8 +379,13 @@ def _start(
         mode, session_id, project, now, dry_run=dry_run, relaxed_clock=relaxed_clock, stand_ins=stand_ins
     )
     restart_of: Round | None = None
-    if any((rnd.round_dir / name).exists() for name in ("done.json", "published.json")):
-        raise RoundError(f"the round of {rnd.day} is done: one round of decisions per calendar day")
+
+    def refuse_done(more: str = "") -> None:
+        if any((rnd.round_dir / name).exists() for name in ("done.json", "published.json")):
+            raise RoundError(f"the round of {rnd.day} is done: one round of decisions per calendar day{more}")
+
+    if mode == paths.PILOT:  # the real round looks after its unsent commits first, see below
+        refuse_done()
     active = marker.read(paths.data_dir())
     other = active is not None and active.get("session_id") != session_id
     if active and other and session_is_live(Path(str(active.get("project") or project)), str(active["session_id"])):
@@ -339,6 +393,23 @@ def _start(
             "another session is running a round right now (its records changed in the last two minutes); "
             "two sessions never run a round together"
         )
+    log = Log.for_mode(mode)
+    just_sent = False
+    if mode == paths.LIVE:
+        # After the check above, so that a session that is publishing right now is never disturbed; before the next
+        # one, so that a commit GitHub has not received is sent also when today's round is done.
+        check_live_names(root)
+        try:
+            outside.rules(cwd, outside.day_path(rnd.day))  # now, not after the session folder is made
+            done_now = publish.ready(cwd, log.staging)
+        except publish.GitError:  # git's own words can hold a path, and a refusal reaches the public log
+            raise RoundError("git could not do the start checks of a real round; ask Claude to look at it") from None
+        except publish.PublishError as exc:
+            raise RoundError(str(exc)) from None
+        just_sent = any("sent to GitHub" in line for line in done_now)
+        out += [f"note: {line}" for line in done_now]
+        adopt_published(root, cwd, log.staging)
+        refuse_done("; its publication was sent to GitHub now" if just_sent else "")
     never_prepared = False
     if (rnd.round_dir / "state.json").exists():
         earlier = rounds.load(mode, rnd.day)
@@ -361,14 +432,11 @@ def _start(
             restart_of = earlier
             rnd.restarts = 1
     problems = jobs_state(now)
-    log = Log.for_mode(mode)
     report = log.verify()
     problems += [f"the decision log: {p}" for p in report.problems[:3]]
     if git_dirty(cwd):
         problems.append("the project folder has changes that are not committed")
     code = rounds.code_version(cwd, claude_code)
-    if mode == paths.LIVE:
-        raise RoundError("the real round is not switched on in this version; only the pilot runs")
     if problems and not dry_run:
         raise RoundError("; ".join(problems))
     out += [f"note (try-out, so not refused): {p}" for p in problems]
@@ -378,9 +446,19 @@ def _start(
     earlier_days = sorted({e.record["session_day"] for e in entries if e.kind == "session_start"})
     first: dict[str, Any] = {}
     last = previous_round(root, rnd.day)
+    if mode == paths.LIVE:
+        first |= publications(entries, cwd, log.staging, rnd.day, just_sent)
+        undated = replay(log).undated()
+        dated = [
+            p["session_day"] for p in [*first.get("earlier_publications", []), first.get("previous_publication")] if p
+        ]
+        if undated is not None and undated.isoformat() not in dated:
+            out.append(
+                f"note: GitHub's list does not show yet when the publication of {undated} was received; the books wait"
+            )
     if last is not None:
         last_day, done = last
-        if done.get("commit_time"):
+        if mode == paths.PILOT and done.get("commit_time"):
             first["previous_publication"] = {
                 "session_day": last_day.isoformat(),
                 "received": done["commit_time"],

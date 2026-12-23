@@ -18,7 +18,7 @@ from ..log import private, publish
 from ..log.store import Log, LogError
 from ..universe.inputs import InputError
 from ..universe.output import OutputError
-from . import decide, marker, select, steps, tasks
+from . import decide, golive, marker, select, steps, tasks
 from . import prepare as prep
 from . import round as rounds
 
@@ -40,8 +40,24 @@ def last_cutoff(log: Log) -> datetime | None:
     return _when(starts[-1].record["cutoff"]) if starts else None
 
 
+def _mode(args: argparse.Namespace) -> str:
+    """Which round this is about. A named mode wins; a running round keeps the mode it was started in; otherwise it is
+    the real round once the file `LIVE` is there, so that the owner's one command stays the same. A try-out is always
+    the pilot's."""
+    if args.live:
+        return paths.check_mode(paths.LIVE)
+    if args.pilot or getattr(args, "dry_run", None):
+        return paths.PILOT
+    active = marker.read(paths.data_dir()) if args.command not in ("start", "prepare") else None
+    return paths.check_mode(str(active["mode"])) if active and active.get("mode") else paths.current_mode()
+
+
+def cmd_fill_live(args: argparse.Namespace) -> int:
+    return _show(golive.fill(paths.data_dir()))
+
+
 def cmd_prepare(args: argparse.Namespace) -> int:
-    mode = paths.check_mode(paths.LIVE if args.live else paths.PILOT)
+    mode = _mode(args)
     started = time.monotonic()
     now = utcnow().replace(microsecond=0)
     cutoff = _when(args.cutoff) or now
@@ -90,7 +106,7 @@ def _show(lines: list[str]) -> int:
 
 
 def cmd_start(args: argparse.Namespace) -> int:
-    mode = paths.check_mode(paths.LIVE if args.live else paths.PILOT)
+    mode = _mode(args)
     return _show(
         steps.start(
             mode,
@@ -105,7 +121,7 @@ def cmd_start(args: argparse.Namespace) -> int:
 
 
 def _round(args: argparse.Namespace) -> rounds.Round:
-    return rounds.current(paths.check_mode(paths.LIVE if args.live else paths.PILOT))
+    return rounds.current(_mode(args))
 
 
 def cmd_step(args: argparse.Namespace) -> int:
@@ -128,12 +144,12 @@ def cmd_step(args: argparse.Namespace) -> int:
     if name == "decide":
         return _show(decide.decide(rnd, Path.cwd(), _claude_code()))
     if name == "publish":
-        return _show(decide.publish_day(rnd))
+        return _show(decide.publish_day(rnd, Path.cwd()))
     raise rounds.RoundError(f"unknown step {name}")
 
 
 def cmd_end(args: argparse.Namespace) -> int:
-    mode = paths.check_mode(paths.LIVE if args.live else paths.PILOT)
+    mode = _mode(args)
     active = marker.read(paths.data_dir())
     if active is None:
         # The marker has gone (it lasts 90 minutes): a round that was published and not ended is ended all the same.
@@ -166,15 +182,18 @@ def cmd_clock(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bobby-session", description="The daily round: prepare, and its steps.")
     sub = parser.add_subparsers(dest="command", required=True)
-    live_help = "the real funds instead of the pilot (not switched on in this version)"
+    live_help = "the real round (this is chosen by itself once the owner's go, the file LIVE, is there)"
+    pilot_help = "the pilot, also when the file LIVE is there"
     p_prepare = sub.add_parser("prepare", help="only build a session folder (the round's `start` does this itself)")
     p_prepare.add_argument("--live", action="store_true", help=live_help)
+    p_prepare.add_argument("--pilot", action="store_true", help=pilot_help)
     p_prepare.add_argument("--day", metavar="YYYY-MM-DD", help="the session day (default: today in Amsterdam)")
     p_prepare.add_argument("--cutoff", metavar="TIME", help="the data cut-off (default: now)")
     p_prepare.add_argument("--since", metavar="TIME", help="what counts as new (default: the last session's cut-off)")
     p_prepare.set_defaults(func=cmd_prepare)
     p_start = sub.add_parser("start", help="step 1: checks, start time and data cut-off, the session folder")
     p_start.add_argument("--live", action="store_true", help=live_help)
+    p_start.add_argument("--pilot", action="store_true", help=pilot_help)
     p_start.add_argument("--session-id", required=True, help="the running Claude Code session")
     p_start.add_argument("--dry-run", metavar="MARK", help="a try-out: this text goes into every record of it")
     p_start.add_argument(
@@ -194,21 +213,27 @@ def main(argv: list[str] | None = None) -> int:
     ):
         p_step = sub.add_parser(name, help=text)
         p_step.add_argument("--live", action="store_true", help=live_help)
+        p_step.add_argument("--pilot", action="store_true", help=pilot_help)
         p_step.set_defaults(func=cmd_step)
     p_collect = sub.add_parser("collect", help="take the answers of a step from the agents' own records")
     p_collect.add_argument("step", choices=sorted(steps.STEPS))
     p_collect.add_argument("--wait", type=float, default=90.0, metavar="SECONDS")
     p_collect.add_argument("--live", action="store_true", help=live_help)
+    p_collect.add_argument("--pilot", action="store_true", help=pilot_help)
     p_collect.set_defaults(func=cmd_step)
     p_end = sub.add_parser("end", help="step 9: the copy of the conversation, the usage figures, the summary")
     p_end.add_argument(
         "--abort", action="store_true", help="only switch the round's checks off after a round broke off"
     )
     p_end.add_argument("--live", action="store_true", help=live_help)
+    p_end.add_argument("--pilot", action="store_true", help=pilot_help)
     p_end.set_defaults(func=cmd_end)
     p_clock = sub.add_parser("clock", help="the minute of the round, and what is still allowed")
     p_clock.add_argument("--live", action="store_true", help=live_help)
+    p_clock.add_argument("--pilot", action="store_true", help=pilot_help)
     p_clock.set_defaults(func=cmd_clock)
+    p_fill = sub.add_parser("fill-live", help="before the first real round: the pilot's list of names and reports")
+    p_fill.set_defaults(func=cmd_fill_live)
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))

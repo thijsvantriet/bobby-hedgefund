@@ -901,7 +901,7 @@ def test_an_amount_worked_out_from_prices_is_never_known_from_a_filing(world: di
     numbers = (rnd.session_dir / "companies" / "101" / "numbers.md").read_text()
     figure = next(line for line in numbers.splitlines() if "Market value" in line).split("about ")[1].split(" ")[0]
     check_ = steps.text_check(rnd, [101])
-    cleaned = log_text.clean(f"A {figure} million company with one drug in phase 3.", None, check_.known_amounts)
+    cleaned = log_text.clean(f"A {figure} million company with one drug in phase 3.", None, check_.known(101))
     assert figure not in cleaned.text and "[sealed]" in cleaned.text
 
 

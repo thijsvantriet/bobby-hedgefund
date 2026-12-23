@@ -36,6 +36,9 @@ import io
 import json
 import os
 import shutil
+from collections import deque
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from fractions import Fraction
@@ -68,6 +71,7 @@ INSIDER_FORMS = ("3", "4", "5")
 # and the quarterly reports of the first big download were never shown. For a company that may be analysed today,
 # its filings of this many days before the cut-off are in its folder too, marked as earlier, never as news.
 EARLIER_DAYS = 90
+READERS, READ_AHEAD = 3, 8  # files unpacked at the same time, and how many ahead
 EARLIER_MOST = 30  # per company; event and periodic reports go before insider trades, newest first
 # Trial records (pilot report 2026-12, proposal 1): for a company that may be analysed, or is held or covered,
 # the key facts of the newest saved copy of its trials that can still give news, each with its own number.
@@ -319,17 +323,24 @@ def pct(change: Fraction) -> str:
     return f"{sign}{abs(float(change)) * 100:.1f}%"
 
 
-def write_private_names(path: Path, hidden: list[Any]) -> int:
-    """The private list of companies that may not be named in public. It only ever grows: a company that was on
-    it stays on it, and names that were added by hand (a fourth column) are kept. Returns how many it holds."""
+def write_private_names(path: Path, hidden: list[Any], *, newer: bool = True) -> int:
+    """The private list of companies that may not be named in public. It only ever grows: a company that was on it
+    stays on it, names that were added by hand (a fourth column) are kept, and so is a name or ticker a company had
+    before. `newer`: is `hidden` the newest there is? If not, what the list says already stays the name, and the
+    other one is kept as an extra name. Returns how many companies it holds."""
     known: dict[int, private.PrivateCompany] = {}
     if path.exists():
         known = {c.cik: c for c in private.load(path)}
     for company in hidden:
         earlier = known.get(company.cik)
-        known[company.cik] = private.PrivateCompany(
-            company.cik, company.ticker, company.name, earlier.aliases if earlier else ()
-        )
+        main, other = (company, earlier) if newer or earlier is None else (earlier, company)
+        more = [*getattr(main, "aliases", ()), *getattr(other, "aliases", ())]
+        if other is not None and other.name != main.name:
+            more += private.short_names(other.name)  # an extra name counts only as it stands: so its short forms too
+        # As an extra name a ticker counts wherever it stands, so not one that is also an ordinary word.
+        if other is not None and len(other.ticker) >= 3 and other.ticker not in private.COMMON_TOKENS:
+            more += [other.ticker] if other.ticker != main.ticker else []
+        known[company.cik] = private.PrivateCompany(company.cik, main.ticker, main.name, tuple(dict.fromkeys(more)))
     lines = [
         "# Companies that may not be named in public (docs/decisions/0006). Written by the session preparation;",
         "# it only grows. A fourth column, added by hand, may give more names of a company, separated by |.",
@@ -456,11 +467,13 @@ def prepare(
             veiled += 1
         return "".join(out) + text[at:]
 
-    def add_filing(rec: dict[str, Any], cik: int, earlier_one: bool) -> tuple[int, filings.Header, bool] | None:
+    def add_filing(
+        rec: dict[str, Any], cik: int, earlier_one: bool, read: Callable[[], bytes] | None = None
+    ) -> tuple[int, filings.Header, bool] | None:
         """One filing into the list of inputs and the company's folder: its number, header and whether the
         company filed it as a holder of another. None when it cannot be read."""
         try:
-            body = archive.read(rec)
+            body = read() if read else archive.read(rec)
             head = filings.header(body)
             holder = is_holder_filing(head, universe.companies[cik].name)
             text = veil(filing_text(body, head, holder))
@@ -705,6 +718,7 @@ def prepare(
     for line in inputs.lines:
         if line["kind"] == "sec filing":
             today_n[line["cik"]][line["accession"]] = line["n"]
+    jobs: list[tuple[int, dict[str, Any]]] = []
     for cik in sorted(may_be_analysed):
         wanted_back = set(cited.get(cik, {}))
         chosen_ones = [
@@ -715,8 +729,15 @@ def prepare(
         newest = sorted(chosen_ones, key=lambda pair: pair[0], reverse=True)
         # Event and periodic reports first, insider trades after them; newest first within each (a stable sort).
         ranked = sorted(newest, key=lambda pair: is_insider_form(sources.record_meta(pair[1]).get("form")))
-        for _filed, rec in ranked[:EARLIER_MOST]:
-            added = add_filing(rec, cik, True)
+        jobs += [(cik, rec) for _filed, rec in ranked[:EARLIER_MOST]]
+    # Unpacking and checking the stored files takes most of the time and can be done side by side: a few files ahead
+    # of the one that is handled, never all of them (they are megabytes each). The order of handling stays the same.
+    with ThreadPoolExecutor(READERS) as pool:
+        ahead: deque[Future[bytes]] = deque()
+        for i, (cik, rec) in enumerate(jobs):
+            while len(ahead) < READ_AHEAD and i + len(ahead) < len(jobs):
+                ahead.append(pool.submit(archive.read, jobs[i + len(ahead)][1]))
+            added = add_filing(rec, cik, True, ahead.popleft().result)
             if added is None:  # noted by add_filing
                 continue
             n, head, holder = added
@@ -724,6 +745,7 @@ def prepare(
             about = f"; items: {'; '.join(head.items)}" if head.items else ""
             mark = ": filed by this company as a holder of another" if holder else about
             earlier_lines[cik].append(f"[{n}] {head.form} filed {head.filed.isoformat()}{mark}")
+    for cik in sorted(may_be_analysed):
         earlier_lines[cik].sort(key=lambda text: text.split(" filed ")[1][:10], reverse=True)
     done.counts["earlier_filings"] = sum(map(len, earlier_lines.values()))
 
