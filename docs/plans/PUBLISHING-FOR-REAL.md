@@ -1,5 +1,5 @@
 # Plan: publishing for real (item (e), the last work before go-live)
-Date: 2026-12-23. Status: **draft by Claude, waits for the owner's answers** (section 4). Nothing of this is built.
+Date: 2026-12-23. Status: **agreed; the owner followed all four recommendations on 2026-12-23** (section 4). Nothing of this is built.
 Rules it follows: records 0003 (points 1, 2, 4) and 0004 (points 3, 4). This plan adds no new rule; it lists what
 the code still lacks, in the order to build it.
 
@@ -44,9 +44,12 @@ anything out, and the `LIVE` file is not made.
 
 ## 3. The day of the start
 In this order, with the owner: the start date in the README at least a day before; the live folder filled (the list
-of names, the reports if question 1 is a yes); the `LIVE` file; the funds started; the first round.
+of names, the pilot's 24 reports); the `LIVE` file; the funds started; the first round.
 
-## 4. For the owner to decide
+## 4. Decided by the owner (2026-12-23)
+The owner followed every recommendation: **1 yes; 2 start with 24; 3 yes, narrow and with its own tests; 4 yes.**
+The questions as they were asked:
+
 1. **Do the pilot's 24 company reports count as the first covered companies?** All 24 can be bought today. Without them the first live days have
    nothing to buy. *Recommended: yes.* They are our own reports on public filings, and every company is analysed
    again in its turn. The pilot's trades and forecasts do not come along.

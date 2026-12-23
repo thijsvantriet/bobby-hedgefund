@@ -155,8 +155,9 @@ publishing for real with fewer sealed company figures, and the study itself.
 log had matched the companies' own figures to their filings all along; the page's second check did not know the
 filings and sealed them again, together with some of the page's own words: every booked order, and in a real round
 the fill rule under every decision. The rules did not change. The pilot's three-fund pages, made again: 41, 17 and
-30 sealed pieces become 5, 1 and 0 (record 0004, update 2026-12-23). For publishing for real there is a **draft
-plan with four questions for the owner**: docs/plans/PUBLISHING-FOR-REAL.md; nothing of it is built.
+30 sealed pieces become 5, 1 and 0 (record 0004, update 2026-12-23). For publishing for real there is a **plan,
+and the owner followed all four of its recommendations the same day**: docs/plans/PUBLISHING-FOR-REAL.md; nothing
+of it is built.
 
 ## Next step
 The plan is docs/SPEC.md ("Order of work"). In short:
@@ -184,8 +185,8 @@ The plan is docs/SPEC.md ("Order of work"). In short:
    (proposal 4); (c) the by-hand check of missed sponsor names, starting with the 7 companies that have no linked
    trials (Rezolute first: a fund holds it); (d) streams 4 and 5 and record 0010 (point 4); ~~(a) to (d)~~
    (built 2026-12-12; merged in PR #36, records 0010 and 0011 accepted); (e) publishing for real (the round now
-   refuses it outside the pilot): **now, the owner's answers to the four questions in
-   docs/plans/PUBLISHING-FOR-REAL.md**; ~~fewer sealed company figures on the day page (proposal 5)~~ (built 2026-12-23).
+   refuses it outside the pilot): **now, build the agreed plan in
+   docs/plans/PUBLISHING-FOR-REAL.md, in the order of its section 2**; ~~fewer sealed company figures on the day page (proposal 5)~~ (built 2026-12-23).
    ~~Open before the pilot: the rule on `main` that refuses rewriting (record 0004), and a way to read the usage
    percentages~~ (done 2026-11-21: the ruleset is on and tested; the usage figures come from the project's own
    status line, see "The daily round", "Usage").
