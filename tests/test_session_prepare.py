@@ -570,7 +570,7 @@ def test_the_private_list_only_grows_and_keeps_names_added_by_hand(data: Path, t
     done = run(data)
     lines = [line.split("\t") for line in private.read_text().splitlines() if not line.startswith("#")]
     assert lines == [
-        [str(HIDDEN[0]), HIDDEN[1], HIDDEN[2], "EeeDevice|Hidden Dx"],
+        [str(HIDDEN[0]), HIDDEN[1], HIDDEN[2], "EeeDevice|Hidden Dx|old name"],  # a name it had before stays hidden too
         ["777", "OLD", "Was Hidden Once Inc"],
     ]
     assert done.counts["on_the_private_list"] == 2 and not any("marks no company" in n for n in done.notes)

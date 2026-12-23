@@ -92,7 +92,7 @@ _UNITS = {
     "b": 10**9,
     "trillion": 10**12,
 }
-_NUMBER = r"\d[\d,]*(?:\.\d+)?"
+_NUMBER = r"\d[\d,]{0,24}(?:\.\d+)?"  # with an end to its length, or a long row of figures takes very long
 _UNIT = r"(?:thousand|million|billion|trillion|bn|mm|mn|m|k|b)"
 _MONEY = re.compile(
     rf"(?:US\$|\$|USD\s?|EUR\s?|€|£)\s?(?P<a>{_NUMBER})(?:\s?(?P<au>{_UNIT})\b)?"
@@ -128,100 +128,95 @@ _PRICE = re.compile(
 # The value of a whole company in other words than "market value" (review of 2026-12-23): such a figure can lie
 # close to an amount in a filing, so tracing alone would let it through.
 # Only an amount counts, not any figure: "the merger closes at the latest on 30 June 2027" is no value.
-_COMPANY = r"(?:company|business|firm|enterprise|biotech|drugmaker|developer)"
 _NUMBER_WORDS = (
     r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen"
     r"|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|half|several|few)"
 )
 _IN_WORDS = (
-    r"\b(?:a\s+)?"
-    + _NUMBER_WORDS
-    + r"(?:[\s-]+(?:and\s+|a\s+)?"
-    + _NUMBER_WORDS
-    + r"){0,4}\s+(?:a\s+)?(?:million|billion)\b"
-)
-_AMOUNT = (
-    r"(?:(?:US\s?)?[$€£]\s?\d|\b(?:USD|EUR)\s?\d|\b\d[\d,.]*[\s-]?(?:million|billion|bn|mm|mn|m|b)\b"
-    r"|\b\d[\d,.]*\s(?:dollars|euros)\b|" + _IN_WORDS + r"|\ba\s+billion\b)"
+    rf"\b(?:a\s+)?{_NUMBER_WORDS}(?:[\s-]+(?:and\s+|a\s+)?{_NUMBER_WORDS}){{0,4}}[\s-]+(?:a\s+)?(?:million|billion)\b"
 )
 _WORDED_MONEY = re.compile(_IN_WORDS + r"(?:\s+(?:US\s)?(?:dollars?|euros?))?", re.IGNORECASE)
-_THE = r"(?:the|this|that|its|a|an)\s+(?:whole\s+|entire\s+)?"
-_WORTH = re.compile(
+# What the short names in the patterns below stand for.
+_PARTS = {
+    "<amount>": (
+        r"(?:(?:US\s?)?[$€£]\s?\d|\b(?:USD|EUR)\s?\d|\b\d[\d,.]{0,20}[\s-]?(?:million|billion|bn|mm|mn|m|b)\b"
+        rf"|\b\d[\d,.]{{0,20}}\s(?:dollars|euros)\b|{_IN_WORDS}|\ba\s+billion\b)"
+    ),
+    "<company>": r"(?:company|business|firm|enterprise|group|biotech|drugmaker|developer)",
+    "<the>": r"(?:the|this|that|its|a|an)\s+(?:whole\s+|entire\s+)?",
+    "<is>": (
+        r"(?:(?:is|was|are|be|being|remains?|now|currently|today|still|only|just|about|roughly|could|would|may|might"
+        r"|should|will)\s+){0,4}"
+    ),
+}
+
+
+def _any_of(*patterns: str) -> re.Pattern[str]:
+    text = "|".join(patterns)
+    for name, meaning in _PARTS.items():
+        text = text.replace(name, meaning)
+    return re.compile(text, re.IGNORECASE)
+
+
+_WORTH = _any_of(
     # "the whole company is worth about $2 billion", "buys the entire business for $300 million"
-    r"\b(?:whole|entire) "
-    + _COMPANY
-    + r"\b.{0,60}?\b(?:worth|for|at|costs?)\b.{0,30}?"
-    + _AMOUNT
-    # "the company is currently worth $2 billion", "it could be worth 300 million"
-    + r"|\b(?:"
-    + _COMPANY
-    + r"|it)\s+(?:as a whole\s+|itself\s+)?(?:(?:is|was|are|be|being|remains?|now|currently|today"
-    r"|still|only|just|about|roughly|could|would|may|might|should|will)\s+){0,4}worth\b(?!\s+\w+ing\b).{0,30}?"
-    + _AMOUNT
+    r"\b(?:whole|entire) <company>\b.{0,60}?\b(?:worth|for|at|costs?)\b.{0,30}?<amount>",
+    # "the company is currently worth $2 billion", "it could be worth 300 million"; not "it is worth noting"
+    r"\b(?:<company>|it)\s+(?:as a whole\s+|itself\s+)?<is>worth\b(?!\s+\w+ing\b).{0,30}?<amount>",
     # "the worth of the company", "the company's value is $2 billion", "the firm has a value of $2 billion"
-    + r"|\b(?:worth|value) of "
-    + _THE
-    + _COMPANY
-    + r"\b.{0,40}?"
-    + _AMOUNT
-    + r"|\b"
-    + _COMPANY
-    + r"['\u2019]s\s+(?:\w+\s+)?(?:worth|value|price)\b.{0,40}?"
-    + _AMOUNT
-    + r"|\b"
-    + _COMPANY
-    + r"\s+(?:has|had|carries|at|with)\s+(?:a|the)\s+(?:\w+\s+)?(?:value|price) of\b.{0,30}?"
-    + _AMOUNT
+    r"\b(?:worth|value) of <the><company>\b.{0,40}?<amount>",
+    r"\b<company>['\u2019]s\s+(?:\w+\s+)?(?:worth|value|price)\b.{0,40}?<amount>",
+    r"\b<company>\s+(?:has|had|carries|at|with)\s+(?:a|the)\s+(?:\w+\s+)?(?:value|price) of\b.{0,30}?<amount>",
     # "equity value", "takeover price", in either order
-    + r"|\b(?:equity value|(?:takeover|take-out|takeout|buyout|acquisition|purchase|asking) price|price tag)\b.{0,40}?"
-    + _AMOUNT
-    + r"|"
-    + _AMOUNT
-    + r".{0,40}?\b(?:equity value|(?:takeover|take-out|takeout|buyout|asking) price|price tag)\b"
-    # "the company sells for $2 billion", "it could be bought for $300 million"
-    r"|\b(?:"
-    + _COMPANY
-    + r"|it)\s+(?:\w+\s+){0,3}?(?:sells?|sold|goes|go|bought|acquired|purchased|taken over|costs?)\s+"
-    r"(?:(?:for|at)\s+)?(?:\w+\s+){0,2}?"
-    + _AMOUNT
-    # "you pay $2 billion for the company", "investors pay $2 billion for this pipeline", "buy the company for ..."
-    + r"|\b(?:pay(?:s|ing)?|paid|costs?|spends?)\s+(?:\w+\s+){0,2}?"
-    + _AMOUNT
-    + r".{0,25}?\bfor\s+"
-    + _THE
-    + r"(?:\w+\s+)?(?:"
-    + _COMPANY
-    + r"|pipeline|platform)\b"
-    r"|\b(?:buy(?:s|ing)?|bought|get|gets|acquires?|own)\s+"
-    + _THE
-    + _COMPANY
-    + r"\b.{0,25}?\b(?:for|at)\b.{0,20}?"
-    + _AMOUNT
+    r"\b(?:equity value|(?:takeover|take-out|takeout|buyout|acquisition|purchase|asking) price|price tag)\b"
+    r".{0,40}?<amount>",
+    r"<amount>.{0,40}?\b(?:equity value|(?:takeover|take-out|takeout|buyout|asking) price|price tag)\b",
+    # "the company sells for $2 billion", "it could be bought for $300 million"; not "it sells at least $100 million"
+    r"\b(?:<company>|it)\s+(?:\w+\s+){0,3}?(?:sells?|sold|goes|go|bought|acquired|purchased|taken over)\s+"
+    r"(?:for|at(?!\s+(?:least|most)\b))\s+"
+    r"(?:\w+\s+){0,2}?<amount>",
+    r"\b<company>\s+costs\s+(?:\w+\s+){0,2}?<amount>",
+    # "you pay $2 billion for the company", "investors pay $2 billion for this pipeline"; not "for the platform licence"
+    r"\b(?:pay(?:s|ing)?|paid|costs?|spends?)\s+(?:\w+\s+){0,2}?<amount>.{0,25}?\bfor\s+<the>(?:\w+\s+)?"
+    r"(?:<company>|pipeline|platform)\b(?!\s+(?:licen[cs]e|rights|deal|technology))",
+    r"\b(?:buy(?:s|ing)?|bought|get|gets|acquires?|own)\s+<the><company>\b.{0,25}?\b(?:for|at)\b.{0,20}?<amount>",
     # "at $2 billion the company is cheap"
-    + r"|\bat\s+(?:\w+\s+)?"
-    + _AMOUNT
-    + r"[^,;]{0,12},?\s+"
-    + _THE
-    + _COMPANY
-    + r"\b"
+    r"\bat\s+(?:\w+\s+)?<amount>[^,;]{0,12},?\s+<the><company>\b",
     # "all its shares together are worth $2 billion"
-    r"|\b(?:all|all of|its|the)\s+(?:its\s+|the\s+)?(?:\w+\s+)?(?:shares|stock|equity)\s+"
-    r"(?:(?:together|combined|now|currently)\s+)*(?:is|are)\s+(?:\w+\s+)?worth\b.{0,30}?"
-    + _AMOUNT
+    r"\b(?:all|all of|its|the)\s+(?:its\s+|the\s+)?(?:\w+\s+)?(?:shares|stock|equity)\s+"
+    r"(?:(?:together|combined|now|currently)\s+)*(?:is|are)\s+(?:\w+\s+)?worth\b.{0,30}?<amount>",
     # "the market values the company at $2 billion", "investors put it at $300 million"
-    + r"|\bvalu(?:es?|ing)\s+(?:\S+\s+){1,5}?at\b.{0,30}?"
-    + _AMOUNT
-    + r"|\b(?:market|investors?|wall street|shareholders?)\s+(?:now\s+|currently\s+)?(?:puts?|prices?|gives?|assigns?"
-    r"|ascribes?)\b.{0,60}?"
-    + _AMOUNT
+    r"\bvalu(?:es?|ing)\s+(?:\S+\s+){1,5}?at\b.{0,30}?<amount>",
+    r"\b(?:market|investors?|wall street|shareholders?)\s+(?:now\s+|currently\s+)?(?:puts?|prices?|gives?|assigns?"
+    r"|ascribes?)\b.{0,60}?<amount>",
     # "a $300 million company", "a 2bn biotech"
-    + r"|\ban?\s+"
-    + _AMOUNT
-    + r"[\d,.]*(?:\s?(?:million|billion|bn|mm|mn|m|b)\b)?(?:[\s-]dollar)?[\s-](?:\w+\s)?"
-    + _COMPANY
-    + r"\b(?!-|\s+(?:milestone|payment|loan|grant|contribution|facility|programme|program))",
+    r"\ban?\s+<amount>[\d,.]{0,20}(?:\s?(?:million|billion|bn|mm|mn|m|b)\b)?(?:[\s-]dollar)?[\s-](?:\w+\s)?<company>\b"
+    r"(?!-|\s+(?:milestone|payment|loan|grant|contribution|facility|programme|program))",
+    r"\b<amount>[\s-]dollar[\s-](?:\w+\s)?<company>\b",
+)
+# The same said of a company by its name ("Example Bio is worth $2 billion"): any subject counts, except the things
+# that are worth or sold for an amount without being a company.
+_NAMED_WORTH = _any_of(
+    r"\b(?:is|are|was|were|be|being|been|looks?|seems?)\s+(?:\w+\s+){0,3}?worth\b(?!\s+\w+ing\b).{0,30}?<amount>",
+    r"['\u2019]s\s+(?:\w+\s+)?(?:worth|value)\s+(?:is|was|at|of|near|comes?)\b.{0,30}?<amount>",
+    r"\b(?:sells?|sold|goes|bought|acquired|taken over)\s+for\s+(?:\w+\s+){0,2}?<amount>",
+    r"\bvalued\s+(?:\w+\s+){0,6}?at\b.{0,20}?<amount>",
+)
+_NO_COMPANY = re.compile(
+    r"\b(?:milestones?|deals?|contracts?|agreements?|loans?|grants?|payments?|awards?|collaborations?|licen[cs]es?"
+    r"|vouchers?|orders?|royalt\w+|notes?|assets?|rights|buildings?|sites?|propert\w+|partnerships?|options?|inventor\w+"
+    r"|(?:sells?|sold)\s+shares)\b",
     re.IGNORECASE,
 )
+
+
+def whole_value(sentence: str) -> bool:
+    """Does this sentence say what a whole company is worth or would cost?"""
+    if _WORTH.search(sentence):
+        return True
+    return any(not _NO_COMPANY.search(sentence[: m.start()][-60:]) for m in _NAMED_WORTH.finditer(sentence))
+
+
 # "Shares" and "the stock"; "the share of patients" is no share on an exchange.
 _SHARE = re.compile(r"\bshares\b|\bstock\b|\bequity\b|\bthe share\b(?! of\b)|\bits share\b(?! of\b)", re.IGNORECASE)
 _MOVE = re.compile(
@@ -417,7 +412,7 @@ def amounts(text: str) -> set[int]:
 
 def about_price(sentence: str) -> bool:
     """Does this sentence say something about a price, a market value, an index fund, or a move of a share?"""
-    if _PRICE.search(sentence) or _WORTH.search(sentence):
+    if _PRICE.search(sentence) or whole_value(sentence):
         return True
     return bool(_SHARE.search(sentence) and _MOVE.search(sentence) and _FIGURE.search(sentence))
 
@@ -431,7 +426,7 @@ def traced(value: int | None, known: set[int]) -> bool:
 
 def price_defined(event: str) -> bool:
     """Is this forecast event defined by a price? Such a forecast is refused: its outcome could not be published."""
-    return bool(_PRICE.search(event) or _PRICE_EVENT.search(event) or _WORTH.search(event))
+    return bool(_PRICE.search(event) or _PRICE_EVENT.search(event) or whole_value(event))
 
 
 def clean(

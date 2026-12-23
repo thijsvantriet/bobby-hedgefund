@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -291,6 +292,12 @@ def test_a_date_is_not_the_move_of_a_share() -> None:
         "Investors pay $245 million for this pipeline.",
         "The whole company is worth about two billion dollars.",
         "The company is worth half a billion.",
+        "ABC is worth $245 million.",
+        "ABC's value is $245 million.",
+        "ABC sells for $245 million.",
+        "ABC is valued by the market at $245 million.",
+        "The group is worth $245 million.",
+        "This is a two-billion-dollar company.",
     ],
 )
 def test_the_value_of_a_whole_company_is_sealed_in_any_words_also_near_an_amount_in_a_filing(said: str) -> None:
@@ -343,7 +350,18 @@ def test_an_amount_in_words_is_sealed_and_numbers_of_other_things_are_not() -> N
         "The company sells the entire business for cash before 2027-06-30",
         "The company closes the sale of its whole business at or before 30 June 2027",
         "The company sells its drug for a rare disease before 1 June",
+        "The company sells at least $100 million of ABC-101 in 2027",
+        "The company sells $300 million of convertible notes by June 2027",
+        "It costs $5 million to run the trial",
+        "The company pays $20 million for the platform licence by June 2027",
+        "The priority review voucher is sold for at least $100 million by June 2027",
     ],
 )
 def test_a_date_does_not_make_an_event_a_price(event: str) -> None:
     assert not T.price_defined(event)
+
+
+def test_a_long_row_of_figures_does_not_slow_the_check_down() -> None:
+    began = time.perf_counter()
+    T.clean("The company " + "1," * 8000)
+    assert time.perf_counter() - began < 2

@@ -308,7 +308,9 @@ Plan: docs/plans/PUBLISHING-FOR-REAL.md. Nothing was published; the file `LIVE` 
 **Review.** A reviewer agent (Opus) found no way to a fill day that is too early, and said "fix first" for: the false
 alarm above; an owner's file in `track-record/` that could be deleted; two refusals about the list of names that
 pointed at each other; eight more wordings for the value of a company; dates that made a merger event look like a
-price. All worked in, each with a test. Left open: the 1 MB limit above; the round warns from 800 KB on.
+price. A second look at the fixes found that the pilot's older name of a company replaced a newer one on the live
+list (every name and ticker a company had is now kept), and that the value check did not know a company by its own
+name ("... is worth $2 billion"). All worked in, each with a test. Left open: the 1 MB limit above; the round warns from 800 KB on.
 
 ## Sources
 Read on 2026-11-17.

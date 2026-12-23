@@ -153,7 +153,8 @@ def write_forecasts(rnd: Round, writer: Writer, entries: list[Entry], mark: dict
     def as_stored(cik: int, forecast: dict[str, Any]) -> dict[str, Any]:
         """The forecast with its event as the log would store it: the log holds the cleaned text, so a repeat is
         compared on that (review of 2026-11-27). The long-quote part of the check is left out here."""
-        event = log_text.clean(forecast["event"], None, writer.check.known(cik), writer.check.private).text
+        rules = writer.check
+        event = log_text.clean(forecast["event"], None, rules.known(cik), rules.private, rules.outside).text
         return {**forecast, "event": event}
 
     written = 0
@@ -165,6 +166,9 @@ def write_forecasts(rnd: Round, writer: Writer, entries: list[Entry], mark: dict
             role = got.agent.removeprefix("bobby-")
             for forecast in got.answer.get("forecasts") or []:
                 stored_form = as_stored(cik, forecast)
+                if stored_form["event"].strip() == log_text.REMOVED:
+                    notes.append(f"a forecast for company {cik} was not written: nothing of its event may be public")
+                    continue
                 if (cik, role, stored_form["event"], forecast["by_date"], forecast["probability"]) in written_today:
                     continue
                 same = standing.get(repeat_key(cik, role, stored_form))

@@ -323,18 +323,24 @@ def pct(change: Fraction) -> str:
     return f"{sign}{abs(float(change)) * 100:.1f}%"
 
 
-def write_private_names(path: Path, hidden: list[Any]) -> int:
-    """The private list of companies that may not be named in public. It only ever grows: a company that was on
-    it stays on it, and names that were added by hand (a fourth column) are kept. Returns how many it holds."""
+def write_private_names(path: Path, hidden: list[Any], *, newer: bool = True) -> int:
+    """The private list of companies that may not be named in public. It only ever grows: a company that was on it
+    stays on it, names that were added by hand (a fourth column) are kept, and so is a name or ticker a company had
+    before. `newer`: is `hidden` the newest there is? If not, what the list says already stays the name, and the
+    other one is kept as an extra name. Returns how many companies it holds."""
     known: dict[int, private.PrivateCompany] = {}
     if path.exists():
         known = {c.cik: c for c in private.load(path)}
     for company in hidden:
         earlier = known.get(company.cik)
-        more = [*(earlier.aliases if earlier else ()), *getattr(company, "aliases", ())]
-        known[company.cik] = private.PrivateCompany(
-            company.cik, company.ticker, company.name, tuple(dict.fromkeys(more))
-        )
+        main, other = (company, earlier) if newer or earlier is None else (earlier, company)
+        more = [*getattr(main, "aliases", ()), *getattr(other, "aliases", ())]
+        if other is not None and other.name != main.name:
+            more += private.short_names(other.name)  # an extra name counts only as it stands: so its short forms too
+        # As an extra name a ticker counts wherever it stands, so not one that is also an ordinary word.
+        if other is not None and len(other.ticker) >= 3 and other.ticker not in private.COMMON_TOKENS:
+            more += [other.ticker] if other.ticker != main.ticker else []
+        known[company.cik] = private.PrivateCompany(company.cik, main.ticker, main.name, tuple(dict.fromkeys(more)))
     lines = [
         "# Companies that may not be named in public (docs/decisions/0006). Written by the session preparation;",
         "# it only grows. A fourth column, added by hand, may give more names of a company, separated by |.",

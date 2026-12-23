@@ -270,7 +270,7 @@ def check_live_names(root: Path) -> None:
         )
     pilots = paths.data_dir() / paths.PILOT / private.FILE
     if pilots.exists():
-        prep.write_private_names(root / private.FILE, private.load(pilots))
+        prep.write_private_names(root / private.FILE, private.load(pilots), newer=False)
 
 
 def adopt_published(root: Path, repo: Path, staging: Path) -> None:

@@ -90,8 +90,9 @@ def make(staging: Path, day: date) -> bool:
 def complete(staging: Path, today: date) -> int:
     """Complete the proofs of days before `today` that are in the Bitcoin record by now, each as a new file.
     Returns how many."""
+    # The newest first: every fingerprint builds on the ones before it, so it vouches for the older days as well.
     count, stop = 0, time.monotonic() + BUDGET
-    for proof in sorted((staging / FOLDER).rglob("*.head.ots")):
+    for proof in sorted((staging / FOLDER).rglob("*.head.ots"), reverse=True):
         target = proof.with_name(proof.name.removesuffix(".head.ots") + ".complete.ots")
         if target.exists() or proof.name.startswith(today.isoformat()):
             continue

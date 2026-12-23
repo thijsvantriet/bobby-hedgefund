@@ -20,7 +20,7 @@ from bobby_hedgefund.log import cli as log_cli
 from bobby_hedgefund.log import private, publish, received, stamps
 from bobby_hedgefund.log.store import Log
 from bobby_hedgefund.session import cli as session_cli
-from bobby_hedgefund.session import decide, golive, marker, steps
+from bobby_hedgefund.session import decide, golive, marker, prepare, steps
 from bobby_hedgefund.session import round as rounds
 from bobby_hedgefund.session.round import RoundError
 
@@ -430,3 +430,14 @@ def test_a_refusal_by_the_check_on_commits_is_named_as_such(here: dict) -> None:
     next_day(here, WED, THU_8)
     with pytest.raises(RoundError, match="refused it"):
         begin(here, "live-2", THU_8)
+
+
+def test_the_pilots_old_name_never_replaces_the_live_lists_newer_one(here: dict) -> None:
+    live_list = here["data"] / private.FILE
+    prepare.write_private_names(live_list, [private.PrivateCompany(7654321, "ZZQN", "Newname Therapeutics Inc")])
+    begin(here, "live-1", WED_8)
+    (company,) = [c for c in private.load(live_list) if c.cik == 7654321]
+    assert (company.name, company.ticker) == ("Newname Therapeutics Inc", "ZZQN")
+    names = private.PrivateNames([company])
+    for said in ("Newname reported", "ZZQN", "Zzyzx Biosciences reported", "ZZQX", "Zyxmab works"):
+        assert names.named(said) == [1], said

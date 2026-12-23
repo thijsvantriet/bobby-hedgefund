@@ -36,7 +36,7 @@ def _copy(source: Path, target: Path) -> bool:
 def fill(data_dir: Path) -> list[str]:
     pilot = data_dir / paths.PILOT
     names = private.load(pilot / private.FILE)
-    listed = write_private_names(data_dir / private.FILE, names)
+    listed = write_private_names(data_dir / private.FILE, names, newer=False)
     hidden = {c.cik for c in private.load(data_dir / private.FILE)}
     if day_files(data_dir / "staging"):
         return [
