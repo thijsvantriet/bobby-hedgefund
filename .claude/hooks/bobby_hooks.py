@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
 """Checks that Claude Code runs by itself during a Bobby Hedgefund round (docs/decisions/0003 point 3, 0009 point 3).
 
-One file, seven checks, chosen by the first argument:
+One file, eight checks, chosen by the first argument:
 
     fence          named in every Bobby agent file: the agent may read only inside the session folder
     agent-start    before an agent is started: only with a prepared task text, once, with the right agent
-    no-edits       before a file is changed: the leading session changes no files while a round is active
+    no-edits       before a file is changed: the leading session changes no files while a round is active, and does
+                   not move to another copy of the project folder either
     hands-off      before an agent is messaged or stopped: not while a round is active
     round-commands before a command line is run: during a round only the round's own commands
     session-start  notes how a session began (new, cleared, resumed), for the fresh-session check
     not-in-plan    when the owner submits a prompt: `/bobbyhedgefund-day` is refused in plan mode, before its first
                    step runs, so no round and no restart is used up (pilot report 2026-12, proposal 4)
+    asked-by-owner when a prompt is submitted, and before a skill is started: only the owner starts a round. A session
+                   in the background needs the day and the owner's own words behind the command, and neither a model
+                   nor a program without a person starts it (docs/decisions/0003, update 2026-12-24)
 
 Each reads Claude Code's description of the event from standard input. A refusal is exit code 2 with the reason
 on standard error; anything else is exit code 0. (Claude Code blocks a tool only on exit code 2.)
 
 **Outside a round these checks do nothing.** A round is active while the file `round-active.json` exists in the
-data folder, names this very session and is younger than 90 minutes. The one exception is the fence: it exists
-only inside a Bobby agent, and such an agent has no business reading anything when no round is active.
+data folder, names this very session and is younger than 90 minutes. The exceptions: the fence, which exists only
+inside a Bobby agent, and such an agent has no business reading anything when no round is active; and the two checks
+on the start itself, not-in-plan and asked-by-owner, which look at nothing but the round's command.
 
 **They guard against slips, not against a session that sets out to cheat.** The leading session has a command
 line; during a round it is held to the round's own commands, but these checks are files it could change between
@@ -42,7 +47,7 @@ MARKER = "round-active.json"
 MAX_AGE_SECONDS = 90 * 60
 READ_TOOLS = ("Read", "Grep", "Glob")
 HANDBACK = "SubagentHandback"  # how an agent hands its report back; it reads nothing and reaches nothing
-EDIT_TOOLS = ("Write", "Edit", "NotebookEdit", "MultiEdit")
+EDIT_TOOLS = ("Write", "Edit", "NotebookEdit", "MultiEdit", "EnterWorktree")
 # The command lines the leading session may run during a round: the round's own commands, one at a time.
 ROUND_COMMAND = re.compile(r"^\s*(?:uv run (?:--no-sync )?)?bobby-session [A-Za-z0-9 ./:=_\"'-]{1,300}\s*$")
 
@@ -272,7 +277,8 @@ def no_edits(event: dict) -> tuple[int, str]:
         return 0, ""
     note(active, {"check": "no-edits", "tool": tool, "agent": str(event.get("agent_type") or "")[:60]})
     return 2, (
-        "Refused: while a round is active the session changes no files; the round's scripts write everything. "
+        "Refused: while a round is active the session changes no files and stays in the project folder; the round's "
+        "scripts write everything. "
         "If the round is over or broke off, run `bobby-session end` first."
     )
 
@@ -337,6 +343,59 @@ def not_in_plan(event: dict) -> tuple[int, str]:
     )
 
 
+# What the master session puts behind the command, on one line: that the owner asked, today's date in Amsterdam, and the
+# owner's own words. No backtick (Claude Code gives those a meaning in a command's text) and no < or > (the example
+# in the instructions, copied without filling it in).
+OWNER_ASKED = re.compile(
+    re.escape(DAY_COMMAND)
+    + r' The owner asked through the master session on (\d{4}-\d{2}-\d{2}): "([^`<>\r\n]{2,500})"'
+)
+# The command as something to run: at the start, or behind other commands; also with a prefix ("project:").
+DAY_RUN = re.compile(r"(?:/\S+\s+)*/(?:\S*:)?" + re.escape(DAY_COMMAND[1:]) + r"(?!\S)")
+JOB = "CLAUDE_JOB_DIR"  # Claude Code sets it in a session that was started in the background
+ENTRY = "CLAUDE_CODE_ENTRYPOINT"  # "sdk-..." when a program runs Claude Code without a person (`claude -p`)
+
+
+def today() -> str:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo("Europe/Amsterdam")).date().isoformat()
+
+
+def asked_by_owner(event: dict) -> tuple[int, str]:
+    """Only the owner starts a round: by typing the command in a session they opened, or by asking their master
+    session, which starts a background session with their words behind the command. So a model may not start the skill
+    by itself; a program without a person may not start it at all; and a background session needs the day and the words.
+    This cannot tell whether the words are true: it stops slips, and they stay in the kept copy of the conversation."""
+    if event.get("tool_name") == "Skill":
+        given = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+        if str(given.get("skill") or "").strip().lstrip("/").split(":")[-1] != DAY_COMMAND[1:]:
+            return 0, ""
+        return 2, "Refused: only the owner starts a round. A session does not start this skill by itself."
+    prompt = str(event.get("prompt") or "").strip()
+    if not DAY_RUN.match(prompt):
+        return 0, ""  # the command is not being run; a mention in a text is no start, and see "Skill" above
+    nothing_done = "Nothing was done and no round was used up."
+    if os.environ.get(ENTRY, "").startswith("sdk"):
+        return 2, f"Not started: a round is never started by a program without a person. {nothing_done}"
+    if not os.environ.get(JOB):
+        return 0, ""
+    asked = OWNER_ASKED.fullmatch(prompt)
+    try:
+        if asked and asked[1] == today() and re.search(r"\w", asked[2]):
+            return 0, ""
+        day = today()
+    except Exception:  # no time zones on this machine: then it cannot tell, and refuses
+        day = "<today in Amsterdam>"
+    return 2, (
+        "Not started: this session runs in the background, and there a round starts only when the owner asked for it "
+        "today, with the owner's own words (at most 500 characters, no backtick, no < or >) behind the command, on "
+        f'one line: {DAY_COMMAND} The owner asked through the master session on {day}: "<their words>". '
+        f"{nothing_done} The owner can also type the command alone in a session they opened themselves in a terminal."
+    )
+
+
 CHECKS = {
     "fence": fence,
     "agent-start": agent_start,
@@ -345,6 +404,7 @@ CHECKS = {
     "round-commands": round_commands,
     "session-start": session_start,
     "not-in-plan": not_in_plan,
+    "asked-by-owner": asked_by_owner,
 }
 
 

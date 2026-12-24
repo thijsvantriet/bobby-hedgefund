@@ -7,8 +7,8 @@ a world index fund; docs/SPEC.md).
 **This is an experiment with paper money. Nothing here is investment advice, and no real money is traded.**
 
 **How far it is (2026-12):** the data streams, the agents and the daily round exist; the pilot ran (paper money,
-pilot only, nothing counts) and passed: the owner said go on 2026-12-03. The funds start after the last work before
-go-live. No live funds and no results yet. The log below shows each step.
+pilot only, nothing counts) and passed: the owner said go on 2026-12-03. **The funds start on Monday 28 December
+2026** (announced 2026-12-24). No live funds and no results yet. The log below shows each step.
 
 ## Status
 2026-11-15: project named Bobby Hedgefund (repo and folder `bobby-hedgefund`, renamed from biotech-agents). Idea brainstormed with Claude (see docs/IDEA.md, incl. a prior-art check). Project folder created; no spec, no code yet.
@@ -165,6 +165,16 @@ back when GitHub received it, and asks for an independent proof of time. An amou
 a filing of that same company states it. The rehearsal (several days in a row, no internet, crashes, code on `main`
 that is no publication) runs with every test, against stand-ins on this machine. Nothing was sent.
 
+2026-12-24: **the owner may start a round through their master session** (record 0003, update 2026-12-24; "The daily
+round" below has the command). Tried in a copy of the project with a data folder of its own: a background session,
+started with the owner's words behind the command, passed every check and ran a whole round in 7 minutes without a
+person. A new check refuses a background start without those words,
+a start by a program without a person, and a model that starts it by itself. The steps of the start day are written out in
+docs/plans/PUBLISHING-FOR-REAL.md, section 3. No real round ran.
+
+2026-12-24: **the start date: Monday 28 December 2026** (owner). On that day the five paper funds start with $1,000,000 of
+paper money each and the first real round runs; the 26 weeks count from then.
+
 ## Next step
 The plan is docs/SPEC.md ("Order of work"). In short:
 1. ~~Owner reads and merges the spec~~ (done 2026-11-17). ~~Decision records 0003-0008~~ (accepted 2026-11-17).
@@ -191,8 +201,8 @@ The plan is docs/SPEC.md ("Order of work"). In short:
    (proposal 4); (c) the by-hand check of missed sponsor names, starting with the 7 companies that have no linked
    trials (Rezolute first: a fund holds it); (d) streams 4 and 5 and record 0010 (point 4); ~~(a) to (d)~~
    (built 2026-12-12; merged in PR #36, records 0010 and 0011 accepted); (e) publishing for real (the round now
-   refuses it outside the pilot): ~~the agreed plan, section 2~~ (built 2026-12-23); **now, with the owner: the day
-   of the start, docs/plans/PUBLISHING-FOR-REAL.md, section 3**; ~~fewer sealed company figures on the day page (proposal 5)~~ (built 2026-12-23).
+   refuses it outside the pilot): ~~the agreed plan, section 2~~ (built 2026-12-23); **now: the start on Monday
+   2026-12-28 (owner, 2026-12-24), docs/plans/PUBLISHING-FOR-REAL.md, section 3**; ~~fewer sealed company figures on the day page (proposal 5)~~ (built 2026-12-23).
    ~~Open before the pilot: the rule on `main` that refuses rewriting (record 0004), and a way to read the usage
    percentages~~ (done 2026-11-21: the ruleset is on and tested; the usage figures come from the project's own
    status line, see "The daily round", "Usage").
@@ -419,6 +429,31 @@ the project folder has changes that are not committed, and while a file named `S
 round also refuses without internet, or when the folder is not equal to `main` on GitHub. When GitHub could not be
 reached at the end of a round, the summary says NOT PUBLISHED YET; the next `/bobbyhedgefund-day` sends that commit first.
 
+**Started through the master session** (docs/decisions/0003, update 2026-12-24). The owner may also ask for the round in
+their master session, on that day and in their own words. That session then runs this in the project folder (not in a
+worktree), with the date and the words filled in and the rest as it stands (written this way, an apostrophe in the
+words does no harm):
+
+```
+prompt=$(cat <<'EOF'
+/bobbyhedgefund-day The owner asked through the master session on YYYY-MM-DD: "<their words>"
+EOF
+)
+claude --bg --name "bobby-hedgefund: round" --model claude-opus-5-6 --effort high --permission-mode auto "$prompt"
+```
+
+- One line, at most 500 characters, no backticks and no `<` or `>`. A background session refuses the command without the
+  words, or with another day's date, before anything runs. That also holds when the owner attaches to a
+  background session and types the bare command there; in a session they started in a terminal it is enough.
+- **The session list's `state` says nothing here:** a session of a round shows the state "working" before, during and after
+  it, also when the start was refused (seen 2026-12-24). In `claude agents --json`, `status` tells more: "busy" while it
+  prepares (one to five minutes) or runs, "idle" when it is done or was refused. Then `claude logs <id>`, or the last
+  message in its record, shows which: the summary, or `NOT DONE` / `Not started` with the reason.
+  `uv run bobby-session clock` shows the minute of a running round.
+- The round needs nothing from the owner. Its last message is the summary; the master session passes that on. Send the
+  round's session no messages. After a refusal, solve the reason and start a new session with the same request; a
+  round that broke off may be started once more that day, also on the same request.
+
 ```
 bobby-session start --session-id <id>   # step 1 (the command runs this itself, before any model reads anything)
 bobby-session book                 # step 2: fills, company events and values since the last session
@@ -482,13 +517,16 @@ Design: docs/decisions/0009 and 0003 (point 3).
     first, a search must name a folder, and anything it cannot judge is refused;
   - *agent-start*: during a round an agent is started only with the exact sentence the script printed for a
     task, with that task's agent, once, without a model or effort chosen by hand;
-  - *no-edits*: during a round the leading session changes no files;
+  - *no-edits*: during a round the leading session changes no files and does not move to a worktree;
   - *hands-off*: during a round no agent is sent a message, and none is stopped before the script says so;
   - *round-commands*: during a round the command line is only for `bobby-session <step>`, one at a time;
   - *session-start*: notes whether a session is new, cleared or resumed, for the fresh-session check;
   - *not-in-plan*: refuses `/bobbyhedgefund-day` typed in plan mode, before its first step runs (pilot report,
-    proposal 4; tested 2026-12-12 in a copy of the project).
-- **Outside a round all but the fence and not-in-plan do nothing** (and the fence exists only inside an agent). A round is active while `round-active.json` in the data folder
+    proposal 4; tested 2026-12-12 in a copy of the project);
+  - *asked-by-owner*: only the owner starts a round. In a background session it refuses the command unless today's date
+    and the owner's own words stand behind it; a program without a person (`claude -p`) and a model that starts the
+    skill by itself are always refused (record 0003, update 2026-12-24).
+- **Outside a round all but the fence, not-in-plan and asked-by-owner do nothing** (and the fence exists only inside an agent). A round is active while `round-active.json` in the data folder
   names the running session and is younger than 90 minutes.
 - Refusals are noted in the round's folder, and later in the log.
 

@@ -4,7 +4,9 @@ import json
 import re
 import subprocess
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -99,12 +101,12 @@ def test_the_example_in_every_agent_file_is_an_answer_the_script_accepts() -> No
 # ---------------------------------------------------------------- the checks Claude Code runs, on recorded input
 
 
-def hook(name: str, event: dict | str, data: Path) -> tuple[int, str]:
+def hook(name: str, event: dict | str, data: Path, **more_env: str) -> tuple[int, str]:
     """Run a check exactly as the settings and the agent files name it: through a shell, with the project folder
     in the environment."""
     text = event if isinstance(event, str) else json.dumps(event)
     command = f'python3 "${{CLAUDE_PROJECT_DIR}}/.claude/hooks/bobby_hooks.py" {name}'
-    env = {"BOBBY_DATA_DIR": str(data), "PATH": "/usr/bin:/bin", "CLAUDE_PROJECT_DIR": str(REPO)}
+    env = {"BOBBY_DATA_DIR": str(data), "PATH": "/usr/bin:/bin", "CLAUDE_PROJECT_DIR": str(REPO), **more_env}
     done = subprocess.run(command, shell=True, input=text, capture_output=True, text=True, env=env, check=False)
     return done.returncode, done.stderr
 
@@ -167,12 +169,20 @@ def test_the_project_settings_name_only_checks_that_exist_and_never_touch_readin
     commands = [h["command"] for group in settings["hooks"].values() for entry in group for h in entry["hooks"]]
     names = [c.rsplit(" ", 1)[1] for c in commands]
     # The fence is named in the agent files only.
-    assert sorted(names) == ["agent-start", "hands-off", "no-edits", "not-in-plan", "round-commands", "session-start"]
+    assert sorted(names) == [
+        "agent-start", "asked-by-owner", "asked-by-owner", "hands-off", "no-edits", "not-in-plan", "round-commands", "session-start",
+    ]  # fmt: skip
     assert all(c.startswith('python3 "${CLAUDE_PROJECT_DIR}/.claude/hooks/bobby_hooks.py" ') for c in commands)
     source = HOOKS.read_text()
     assert all(f'"{name}"' in source for name in names)
     matchers = [entry.get("matcher") for entry in settings["hooks"]["PreToolUse"]]
-    assert matchers == ["Agent|Task", "Write|Edit|NotebookEdit|MultiEdit", "SendMessage|TaskStop", "Bash"]
+    assert matchers == [
+        "Agent|Task",
+        "Write|Edit|NotebookEdit|MultiEdit|EnterWorktree",
+        "SendMessage|TaskStop",
+        "Bash",
+        "Skill",
+    ]
 
 
 def test_an_agent_reads_inside_the_session_folder_and_nowhere_else(round_: dict) -> None:
@@ -406,7 +416,7 @@ def test_outside_a_round_and_in_other_sessions_the_checks_stand_aside(round_: di
 def test_while_a_round_is_active_the_leading_session_keeps_its_hands_off(round_: dict) -> None:
     data = round_["data"]
     mine = {"session_id": "session-1"}
-    for tool in ("Write", "Edit", "NotebookEdit", "MultiEdit"):
+    for tool in ("Write", "Edit", "NotebookEdit", "MultiEdit", "EnterWorktree"):
         code, message = hook("no-edits", {"tool_name": tool, "tool_input": {}, **mine}, data)
         assert code == 2 and "bobby-session end" in message
     assert hook("no-edits", {"tool_name": "Read", "tool_input": {}, **mine}, data)[0] == 0
@@ -626,3 +636,57 @@ def test_the_round_command_is_refused_in_plan_mode_before_anything_runs(tmp_path
         event = {**plan, "permission_mode": mode, "prompt": "/bobbyhedgefund-day"}
         assert hook("not-in-plan", event, tmp_path) == (0, ""), mode
     assert hook("not-in-plan", "garbage", tmp_path) == (0, "")
+
+
+def test_only_the_owner_starts_a_round(tmp_path: Path) -> None:
+    """The owner may ask the master session, which starts the round in the background (record 0003, 2026-12-24)."""
+    day = "/bobbyhedgefund-day"
+    today = datetime.now(ZoneInfo("Europe/Amsterdam")).date()
+    said = f"{day} The owner asked through the master session on"
+    asked = f'{said} {today}: "it\'s time, start the round of today"'
+
+    def submit(prompt: object, **env: str) -> tuple[int, str]:
+        event = {"hook_event_name": "UserPromptSubmit", "permission_mode": "auto", "session_id": "s", "prompt": prompt}
+        return hook("asked-by-owner", event, tmp_path, **env)
+
+    job = {"CLAUDE_JOB_DIR": "/somewhere/jobs/1", "CLAUDE_CODE_ENTRYPOINT": "cli"}
+    assert submit(asked, **job) == (0, "")
+    assert submit(f"  {asked}\n", **job) == (0, "")
+    assert submit(asked.replace("start", 'yes, "start"'), **job) == (0, "")  # quotes inside the words
+    refused = (
+        day,
+        f"  {day}  ",
+        f"{day} now",
+        f"{day}\nstart it",
+        f"/dataviz {day}",
+        f"/project:{day[1:]}",
+        said,
+        f'{said}: "start the round"',
+        f'{said} {today}: ""',
+        f'{said} {today}: " ... "',
+        f'{said} {today}: "<their words>"',  # the example, copied as it stands
+        f'{said} {today - timedelta(days=1)}: "start the round"',
+        f'{said} {today + timedelta(days=1)}: "start the round"',
+        f'{day} The master session thinks it is time on {today}: "start the round"',
+        f"{asked} and be quick",
+        asked.replace("round", "round\nof"),
+        asked.replace("round", "`round`"),
+    )
+    for prompt in refused:
+        code, why = submit(prompt, **job)
+        assert code == 2 and "own words" in why and "no round was used up" in why, prompt
+    # In a session the owner opened, the command alone is enough, as before. A mention in a text is no start.
+    assert submit(day) == (0, "")
+    assert submit(day, CLAUDE_JOB_DIR="", CLAUDE_CODE_ENTRYPOINT="cli") == (0, "")
+    for prompt in ("plan the next stream", f"{day}x", f"what does {day} do?", f"/plan-review look at {day}", None):
+        assert submit(prompt, **job) == (0, ""), prompt
+    # A program without a person (`claude -p`, a timer) never starts one, whatever stands behind the command.
+    for prompt in (day, asked):
+        assert submit(prompt, CLAUDE_CODE_ENTRYPOINT="sdk-cli")[0] == 2
+    # A model never starts it through the Skill tool; other skills are left alone.
+    for name, code in ((day[1:], 2), (day, 2), (f"project:{day[1:]}", 2), ("dataviz", 0), (None, 0)):
+        event = {"tool_name": "Skill", "tool_input": {"skill": name}, "session_id": "s"}
+        assert hook("asked-by-owner", event, tmp_path)[0] == code, name
+    # Plan mode is refused also when the owner asked.
+    plan = {"permission_mode": "plan", "session_id": "s", "prompt": asked}
+    assert hook("not-in-plan", plan, tmp_path, **job)[0] == 2
