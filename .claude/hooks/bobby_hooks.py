@@ -20,8 +20,9 @@ Each reads Claude Code's description of the event from standard input. A refusal
 on standard error; anything else is exit code 0. (Claude Code blocks a tool only on exit code 2.)
 
 **Outside a round these checks do nothing.** A round is active while the file `round-active.json` exists in the
-data folder, names this very session and is younger than 90 minutes. The one exception is the fence: it exists
-only inside a Bobby agent, and such an agent has no business reading anything when no round is active.
+data folder, names this very session and is younger than 90 minutes. The exceptions: the fence, which exists only
+inside a Bobby agent, and such an agent has no business reading anything when no round is active; and the two checks
+on the start itself, not-in-plan and asked-by-owner, which look at nothing but the round's command.
 
 **They guard against slips, not against a session that sets out to cheat.** The leading session has a command
 line; during a round it is held to the round's own commands, but these checks are files it could change between
@@ -349,7 +350,8 @@ OWNER_ASKED = re.compile(
     re.escape(DAY_COMMAND)
     + r' The owner asked through the master session on (\d{4}-\d{2}-\d{2}): "([^`<>\r\n]{2,500})"'
 )
-DAY_WORD = re.compile(r"(?<!\S)" + re.escape(DAY_COMMAND) + r"(?!\S)")
+# The command as something to run: at the start, or behind other commands; also with a prefix ("project:").
+DAY_RUN = re.compile(r"(?:/\S+\s+)*/(?:\S*:)?" + re.escape(DAY_COMMAND[1:]) + r"(?!\S)")
 JOB = "CLAUDE_JOB_DIR"  # Claude Code sets it in a session that was started in the background
 ENTRY = "CLAUDE_CODE_ENTRYPOINT"  # "sdk-..." when a program runs Claude Code without a person (`claude -p`)
 
@@ -372,7 +374,7 @@ def asked_by_owner(event: dict) -> tuple[int, str]:
             return 0, ""
         return 2, "Refused: only the owner starts a round. A session does not start this skill by itself."
     prompt = str(event.get("prompt") or "").strip()
-    if not prompt.startswith("/") or not DAY_WORD.search(prompt):
+    if not DAY_RUN.match(prompt):
         return 0, ""  # the command is not being run; a mention in a text is no start, and see "Skill" above
     nothing_done = "Nothing was done and no round was used up."
     if os.environ.get(ENTRY, "").startswith("sdk"):

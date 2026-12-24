@@ -52,7 +52,7 @@ Exactly (worked out 2026-12-24; all in the project folder):
 
 | When | Who | What |
 |---|---|---|
-| The day before, or earlier | Owner | Says the start date |
+| The day before, or earlier | Owner | Says the start date (done 2026-12-24: Monday 2026-12-28) |
 | The same day | Claude | The start date in the README, merged into `main`, and the project folder brought up to date |
 | The day itself, before the round | Claude, after the owner's yes to going live | `uv run bobby-session fill-live`; the file `LIVE` in the data folder; `uv run bobby-funds start --live --funds careful,bold,debate,rules,dice` |
 | Right after, before 14:00 Amsterdam time | Owner | Starts the round: types the command, or asks the master session |

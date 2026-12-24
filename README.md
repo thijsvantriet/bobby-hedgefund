@@ -7,8 +7,8 @@ a world index fund; docs/SPEC.md).
 **This is an experiment with paper money. Nothing here is investment advice, and no real money is traded.**
 
 **How far it is (2026-12):** the data streams, the agents and the daily round exist; the pilot ran (paper money,
-pilot only, nothing counts) and passed: the owner said go on 2026-12-03. The funds start after the last work before
-go-live. No live funds and no results yet. The log below shows each step.
+pilot only, nothing counts) and passed: the owner said go on 2026-12-03. **The funds start on Monday 28 December
+2026** (announced 2026-12-24). No live funds and no results yet. The log below shows each step.
 
 ## Status
 2026-11-15: project named Bobby Hedgefund (repo and folder `bobby-hedgefund`, renamed from biotech-agents). Idea brainstormed with Claude (see docs/IDEA.md, incl. a prior-art check). Project folder created; no spec, no code yet.
@@ -168,8 +168,12 @@ that is no publication) runs with every test, against stand-ins on this machine.
 2026-12-24: **the owner may start a round through their master session** (record 0003, update 2026-12-24; "The daily
 round" below has the command). Tried in a copy of the project with a data folder of its own: a background session,
 started with the owner's words behind the command, passed every check and ran a whole round in 7 minutes without a
-person. A new check refuses every other way of starting it. The steps of the start day are written out in
-docs/plans/PUBLISHING-FOR-REAL.md, section 3. No real round ran, and the start day is still the owner's to say.
+person. A new check refuses a background start without those words,
+a start by a program without a person, and a model that starts it by itself. The steps of the start day are written out in
+docs/plans/PUBLISHING-FOR-REAL.md, section 3. No real round ran.
+
+2026-12-24: **the start date: Monday 28 December 2026** (owner). On that day the five paper funds start with $1,000,000 of
+paper money each and the first real round runs; the 26 weeks count from then.
 
 ## Next step
 The plan is docs/SPEC.md ("Order of work"). In short:
@@ -197,8 +201,8 @@ The plan is docs/SPEC.md ("Order of work"). In short:
    (proposal 4); (c) the by-hand check of missed sponsor names, starting with the 7 companies that have no linked
    trials (Rezolute first: a fund holds it); (d) streams 4 and 5 and record 0010 (point 4); ~~(a) to (d)~~
    (built 2026-12-12; merged in PR #36, records 0010 and 0011 accepted); (e) publishing for real (the round now
-   refuses it outside the pilot): ~~the agreed plan, section 2~~ (built 2026-12-23); **now, with the owner: the day
-   of the start, docs/plans/PUBLISHING-FOR-REAL.md, section 3**; ~~fewer sealed company figures on the day page (proposal 5)~~ (built 2026-12-23).
+   refuses it outside the pilot): ~~the agreed plan, section 2~~ (built 2026-12-23); **now: the start on Monday
+   2026-12-28 (owner, 2026-12-24), docs/plans/PUBLISHING-FOR-REAL.md, section 3**; ~~fewer sealed company figures on the day page (proposal 5)~~ (built 2026-12-23).
    ~~Open before the pilot: the rule on `main` that refuses rewriting (record 0004), and a way to read the usage
    percentages~~ (done 2026-11-21: the ruleset is on and tested; the usage figures come from the project's own
    status line, see "The daily round", "Usage").

@@ -351,7 +351,8 @@ item, not a timer. One request is that day's round, with a new try after a refus
   refused before anything runs; it needs today's date and the owner's words behind it. A program without a person
   (`claude -p`, what a timer would use) is refused always, and so is a model that starts the skill by itself, for
   example because a text names the command. The skill's own text could not do this: its first line runs `start` before the model has
-  read a word. The check cannot tell whether the words are true, and a program made to look like a person's session would pass. It stops slips, and what was
+  read a word. The check cannot tell whether the words are true, and a program made to look like a person's session, or a
+  prompt that repeats by itself in a session the owner opened, may pass: those rest on the rule alone. It stops slips, and what was
   passed on stays in the kept copy of the conversation. In a session the owner opened nothing
   changes.
 - **The round's session stays where it is.** Claude Code tells a background session to work in a worktree of its own. A

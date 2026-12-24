@@ -659,6 +659,7 @@ def test_only_the_owner_starts_a_round(tmp_path: Path) -> None:
         f"{day} now",
         f"{day}\nstart it",
         f"/dataviz {day}",
+        f"/project:{day[1:]}",
         said,
         f'{said}: "start the round"',
         f'{said} {today}: ""',
@@ -677,7 +678,7 @@ def test_only_the_owner_starts_a_round(tmp_path: Path) -> None:
     # In a session the owner opened, the command alone is enough, as before. A mention in a text is no start.
     assert submit(day) == (0, "")
     assert submit(day, CLAUDE_JOB_DIR="", CLAUDE_CODE_ENTRYPOINT="cli") == (0, "")
-    for prompt in ("plan the next stream", f"{day}x", f"what does {day} do?", None):
+    for prompt in ("plan the next stream", f"{day}x", f"what does {day} do?", f"/plan-review look at {day}", None):
         assert submit(prompt, **job) == (0, ""), prompt
     # A program without a person (`claude -p`, a timer) never starts one, whatever stands behind the command.
     for prompt in (day, asked):
