@@ -12,8 +12,9 @@ One file, eight checks, chosen by the first argument:
     session-start  notes how a session began (new, cleared, resumed), for the fresh-session check
     not-in-plan    when the owner submits a prompt: `/bobbyhedgefund-day` is refused in plan mode, before its first
                    step runs, so no round and no restart is used up (pilot report 2026-12, proposal 4)
-    asked-by-owner when a prompt is submitted: a session that runs in the background starts a round only with the
-                   owner's own words behind the command (docs/decisions/0003, update 2026-12-24)
+    asked-by-owner when a prompt is submitted, and before a skill is started: only the owner starts a round. A session
+                   in the background needs the day and the owner's own words behind the command, and neither a model
+                   nor a program without a person starts it (docs/decisions/0003, update 2026-12-24)
 
 Each reads Claude Code's description of the event from standard input. A refusal is exit code 2 with the reason
 on standard error; anything else is exit code 0. (Claude Code blocks a tool only on exit code 2.)
@@ -341,27 +342,55 @@ def not_in_plan(event: dict) -> tuple[int, str]:
     )
 
 
-# What the master session puts behind the command: that the owner asked, and the owner's own words, on one line. No
-# backtick: Claude Code gives a meaning to those in a command's text.
-OWNER_ASKED = re.compile(r'\s+The owner asked through the master session: "([^`\r\n]{2,500})"\s*')
+# What the master session puts behind the command, on one line: that the owner asked, today's date in Amsterdam, and the
+# owner's own words. No backtick (Claude Code gives those a meaning in a command's text) and no < or > (the example
+# in the instructions, copied without filling it in).
+OWNER_ASKED = re.compile(
+    re.escape(DAY_COMMAND)
+    + r' The owner asked through the master session on (\d{4}-\d{2}-\d{2}): "([^`<>\r\n]{2,500})"'
+)
+DAY_WORD = re.compile(r"(?<!\S)" + re.escape(DAY_COMMAND) + r"(?!\S)")
 JOB = "CLAUDE_JOB_DIR"  # Claude Code sets it in a session that was started in the background
+ENTRY = "CLAUDE_CODE_ENTRYPOINT"  # "sdk-..." when a program runs Claude Code without a person (`claude -p`)
+
+
+def today() -> str:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.now(ZoneInfo("Europe/Amsterdam")).date().isoformat()
 
 
 def asked_by_owner(event: dict) -> tuple[int, str]:
-    """A background session is started by another session or by a program, so there the command alone does not show
-    that the owner asked. It is refused before anything runs, unless the owner's words stand behind it. This cannot
-    tell whether the words are true: it stops slips, and the words stay in the kept copy of the conversation."""
+    """Only the owner starts a round: by typing the command in a session they opened, or by asking their master
+    session, which starts a background session with their words behind the command. So a model may not start the skill
+    by itself; a program without a person may not start it at all; and a background session needs the day and the words.
+    This cannot tell whether the words are true: it stops slips, and they stay in the kept copy of the conversation."""
+    if event.get("tool_name") == "Skill":
+        given = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+        if str(given.get("skill") or "").strip().lstrip("/").split(":")[-1] != DAY_COMMAND[1:]:
+            return 0, ""
+        return 2, "Refused: only the owner starts a round. A session does not start this skill by itself."
     prompt = str(event.get("prompt") or "").strip()
-    if not os.environ.get(JOB) or not (prompt == DAY_COMMAND or re.match(re.escape(DAY_COMMAND) + r"\s", prompt)):
+    if not prompt.startswith("/") or not DAY_WORD.search(prompt):
+        return 0, ""  # the command is not being run; a mention in a text is no start, and see "Skill" above
+    nothing_done = "Nothing was done and no round was used up."
+    if os.environ.get(ENTRY, "").startswith("sdk"):
+        return 2, f"Not started: a round is never started by a program without a person. {nothing_done}"
+    if not os.environ.get(JOB):
         return 0, ""
-    asked = OWNER_ASKED.fullmatch(prompt[len(DAY_COMMAND) :])
-    if asked and re.search(r"\w", asked[1]):
-        return 0, ""
+    asked = OWNER_ASKED.fullmatch(prompt)
+    try:
+        if asked and asked[1] == today() and re.search(r"\w", asked[2]):
+            return 0, ""
+        day = today()
+    except Exception:  # no time zones on this machine: then it cannot tell, and refuses
+        day = "<today in Amsterdam>"
     return 2, (
         "Not started: this session runs in the background, and there a round starts only when the owner asked for it "
-        "today, with the owner's own words behind the command, on one line: "
-        f'{DAY_COMMAND} The owner asked through the master session: "<their words>". Nothing was done and no round '
-        "was used up. The owner can also type the command alone in a session they opened themselves."
+        "today, with the owner's own words (at most 500 characters, no backtick, no < or >) behind the command, on "
+        f'one line: {DAY_COMMAND} The owner asked through the master session on {day}: "<their words>". '
+        f"{nothing_done} The owner can also type the command alone in a session they opened themselves in a terminal."
     )
 
 

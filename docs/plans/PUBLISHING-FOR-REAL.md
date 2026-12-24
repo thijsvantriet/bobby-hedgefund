@@ -48,6 +48,19 @@ In this order, with the owner: the start date in the README at least a day befor
 of names, the pilot's 24 reports: `bobby-session fill-live`); the `LIVE` file; the funds started (`bobby-funds start
 --live`); the first round. The project folder must be on `main` and up to date.
 
+Exactly (worked out 2026-12-24; all in the project folder):
+
+| When | Who | What |
+|---|---|---|
+| The day before, or earlier | Owner | Says the start date |
+| The same day | Claude | The start date in the README, merged into `main`, and the project folder brought up to date |
+| The day itself, before the round | Claude, after the owner's yes to going live | `uv run bobby-session fill-live`; the file `LIVE` in the data folder; `uv run bobby-funds start --live --funds careful,bold,debate,rules,dice` |
+| Right after, before 14:00 Amsterdam time | Owner | Starts the round: types the command, or asks the master session |
+
+The three steps on the day belong together. With the `LIVE` file and no funds, a round would run and publish without a
+decision; with the funds started, their first day is in the log for good. Without the `LIVE` file the same command
+runs a **pilot** round, which does not count.
+
 ## 4. Decided by the owner (2026-12-23)
 The owner followed every recommendation: **1 yes; 2 start with 24; 3 yes, narrow and with its own tests; 4 yes.**
 The questions as they were asked:

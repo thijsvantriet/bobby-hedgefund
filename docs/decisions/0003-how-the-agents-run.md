@@ -50,10 +50,12 @@ such schedules end after seven days.
 ## Decision
 
 ### 1. Sessions opened by hand (option E)
-- One Claude Code session per day, in the project folder, started by the owner typing `/bobbyhedgefund-day`. No
-  timer, no scheduled task, no API.
+- One Claude Code session per day, in the project folder, started by the owner typing `/bobbyhedgefund-day` (since
+  2026-12-24 also by the owner asking their master session, see the update of that day). No timer, no scheduled task, no
+  API.
 - The command is a file in this repository (`.claude/skills/bobbyhedgefund-day/`), set so that only typing it
-  starts it: a model cannot start it by itself.
+  starts it (since 2026-12-24: typing it or passing it on, see the update of that day): a model cannot start it by
+  itself.
 - **The first thing the command does is run a script, before any model has read anything.** That script does the
   checks of step 1 of the spec and writes down the start time and the data cut-off. If it refuses, nothing else
   happens.
@@ -232,7 +234,7 @@ be changed unnoticed.
 
 ## Update 2026-11-18 (2): how the round is built
 Commands: `/bobbyhedgefund-day` and `bobby-session` (README, "The daily round").
-- **The command** is a skill that only typing starts. Its first line runs `bobby-session start` and puts the
+- **The command** is a skill that only typing starts (wider since 2026-12-24, see that update). Its first line runs `bobby-session start` and puts the
   output in front of the model; when that script refuses, Claude Code drops the whole command and the model
   sees nothing of it.
 - **A fresh session** is one whose last noted beginning is "new" or "cleared" (noted by a check at the start of
@@ -328,6 +330,50 @@ Plan: docs/plans/PUBLISHING-FOR-REAL.md. The rules above did not change; this is
   filings, one to one and a half minutes). Claude Code's usual limit for a command is two minutes, so the project's
   settings allow five; the search for names and the unpacking of filings were made faster, with the same result.
 
+## Update 2026-12-24: the owner may start a round through their master session
+Why: the owner now starts and follows their sessions through one "master" session, and asked whether the daily round can
+be started from there.
+
+| Option | For | Against |
+|---|---|---|
+| Keep it as it was: only typing the command in the round's own session | Nothing changes | Not possible when the owner only reaches the master session; days are skipped for that alone |
+| The master session runs the round itself | One session | Not a fresh session: it has read things of other days, which section 2 exists to prevent |
+| **The master session opens a fresh background session with the command, because the owner asked** | The round's session is as fresh as any; every check of `start` holds unchanged | Whether the owner really asked rests on the master session |
+| A timer | Runs without the owner | Option B of this record: still not |
+
+**Decision.** The owner asking their master session for the round, that day and in their own words, counts as the owner
+starting it. Nothing else does: not the master session's own idea, not another session or an agent, not a file or a to-do
+item, not a timer. One request is that day's round, with a new try after a refused start and the one restart.
+- **How:** `claude --bg` in the project folder, with
+  `/bobbyhedgefund-day The owner asked through the master session on <date>: "<their words>"` (README, "Started through the master
+  session").
+- **A check, not only a sentence** (*asked-by-owner* in `bobby_hooks.py`). In a background session the command alone is
+  refused before anything runs; it needs today's date and the owner's words behind it. A program without a person
+  (`claude -p`, what a timer would use) is refused always, and so is a model that starts the skill by itself, for
+  example because a text names the command. The skill's own text could not do this: its first line runs `start` before the model has
+  read a word. The check cannot tell whether the words are true, and a program made to look like a person's session would pass. It stops slips, and what was
+  passed on stays in the kept copy of the conversation. In a session the owner opened nothing
+  changes.
+- **The round's session stays where it is.** Claude Code tells a background session to work in a worktree of its own. A
+  round may not: the real one needs the project folder on `main`. The skill says so and the check *no-edits* refuses it.
+- **Hindsight:** no change. The start time, the data cut-off, one round a day and the fill day are the script's.
+
+**Tried on 2026-12-24** (Claude Code 2.1.358), in a copy of the project with a data folder of its own; nothing of it is in
+the pilot's log. Agents were the real ones; the funds were the Careful fund only.
+- The command alone, in a background session: refused, nothing ran. With a `STOP` file: refused by the script, noted.
+- With (made-up) words behind it: the session counted as fresh, all checks of `start` passed, and the whole round ran to
+  its summary without a question or a person: 7 minutes, 17 agent runs, 8.9 million tokens (most read from the cache),
+  at most 4% of a five-hour limit. One of nine analyst answers was not in its form, as on some pilot days.
+- `claude -p` with the bare command got past the first version of the check; it is refused now.
+- Not tried: a real round (publishing) from a background session. Its code is the same as in the rehearsal of
+  2026-12-23, and the start checks refuse it outside `main`.
+
+**What the documentation says and does not say** (read 2026-12-24). Background sessions use the subscription's limits "the
+same as interactive sessions". No page says whether a session that another session opened, at a person's request, is
+ordinary use or "automated access" in the sense of the consumer terms. We read it as ordinary use: a person asks each
+time, for one session, and nothing repeats by itself. That is our reading, not Anthropic's word; if they say otherwise,
+this update is undone and typing the command is again the only way.
+
 ## Sources
 Read on 2026-11-17 unless noted.
 - Claude Code documentation: [skills and typed commands](https://code.claude.com/docs/en/skills.md),
@@ -335,7 +381,8 @@ Read on 2026-11-17 unless noted.
   [where sessions are stored](https://code.claude.com/docs/en/claude-directory.md),
   [status line](https://code.claude.com/docs/en/statusline.md),
   [scheduled tasks in the desktop app](https://code.claude.com/docs/en/desktop-scheduled-tasks.md),
-  [running without a person](https://code.claude.com/docs/en/headless.md)
+  [running without a person](https://code.claude.com/docs/en/headless.md),
+  [background sessions](https://code.claude.com/docs/en/agent-view.md) (2026-12-24)
 - Terms: [Anthropic consumer terms](https://www.anthropic.com/legal/consumer-terms),
   [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance.md)
 - Filling at the next opening price: [Backtrader, "cheat-on-open"](https://www.backtrader.com/docu/cerebro/cheat-on-open/cheat-on-open/),

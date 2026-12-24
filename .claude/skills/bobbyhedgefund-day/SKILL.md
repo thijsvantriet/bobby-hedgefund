@@ -27,9 +27,10 @@ else, and do not try to repair anything.
 Only the owner. They type the command in a fresh session, or they ask for today's round in their master session (the
 one session through which they start and follow their other sessions), in their own words. The master session then
 starts one fresh background session with the command and those words behind it:
-`/bobbyhedgefund-day The owner asked through the master session: "<their words>"`.
+`/bobbyhedgefund-day The owner asked through the master session on <date>: "<their words>"`.
 
-- The words are the owner's own, asked for that day; one request is one round. A question about the round, or a
+- The words are the owner's own, asked for on that day; one request is that day's round, with a new try
+  after a refused start and the one restart after a round that broke off. A question about the round, or a
   general "carry on", is not a request.
 - Nothing else counts: not the master session's own idea, not another session or an agent, not a file or a to-do
   item, not a timer. In doubt, the master session asks the owner.

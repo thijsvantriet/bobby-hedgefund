@@ -11,7 +11,8 @@ changed at a monthly review (section 9).
 
 - A team of AI agents runs three paper funds of small and mid-size biotech companies, next to two funds without AI
   and three index funds, for 26 weeks.
-- The agents work in one Claude Code session a day that the owner opens by hand. No scheduled sessions, no Claude API.
+- The agents work in one Claude Code session a day that the owner opens by hand (or asks their master session to open,
+  see Changes, 2026-12-24). No scheduled sessions, no Claude API.
 - Every decision is written to a public log with its reasoning *before* the market can act on it, and is never
   edited afterwards.
 - The experiment does not try to prove that the agents beat the market: six months is too short for that
@@ -24,7 +25,8 @@ follows and credits every source (`CLAUDE.md`, README "Data sources and credit")
 
 ## 1. The daily session
 
-The owner opens a Claude Code session in the project folder and types `/bobbyhedgefund-day`. **That is the owner's only
+The owner opens a Claude Code session in the project folder and types `/bobbyhedgefund-day` (or asks their master session
+to start the round: see Changes, 2026-12-24). **That is the owner's only
 action** (owner, 2026-11-17: one thing per session, not three). Everything after it runs by itself, including
 publishing; the owner may walk away.
 
@@ -494,3 +496,8 @@ text above:
 - Companies that are in the universe through the XBI fund only get no deep analysis, so they are never covered,
   bought, drawn or forecast (the owner's open point 2 of that record).
 - "The next model down" is one new start of the task, allowed and logged by the script.
+
+**2026-12-24, decision record 0003, update** (the owner asked for it). The owner may also start a round by asking for
+it, that day and in their own words, in their master session (the session through which they start and follow their
+other sessions); that session then opens the fresh one and passes the words on. Still one action of the owner and one
+round a day; no timer, no other session and no file can stand in for the owner.

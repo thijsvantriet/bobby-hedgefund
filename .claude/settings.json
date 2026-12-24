@@ -49,6 +49,15 @@
             "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/bobby_hooks.py\" round-commands"
           }
         ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/bobby_hooks.py\" asked-by-owner"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
