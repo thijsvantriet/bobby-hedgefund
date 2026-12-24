@@ -24,7 +24,7 @@
         ]
       },
       {
-        "matcher": "Write|Edit|NotebookEdit|MultiEdit",
+        "matcher": "Write|Edit|NotebookEdit|MultiEdit|EnterWorktree",
         "hooks": [
           {
             "type": "command",
@@ -57,6 +57,10 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/bobby_hooks.py\" not-in-plan"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/bobby_hooks.py\" asked-by-owner"
           }
         ]
       }
