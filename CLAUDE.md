@@ -9,8 +9,10 @@ Specs: docs/SPEC.md; decisions: docs/decisions/ (ADR format, use the design-deci
   score the agents (the models already know how past cases ended).
 - Every agent decision is logged with its thesis, the data it saw and a timestamp; logged decisions are never edited afterwards.
 - Usage: hard caps set in the spec (a share of the weekly usage limit and minutes per session, docs/SPEC.md section 7);
-  measure in a pilot week before going live. Agents run only in sessions the owner opens by hand, or that the
-  owner's master session starts because the owner asked it that day in their own words (docs/decisions/0003, update 2026-12-24).
+  measure in a pilot week before going live. Agents run only in the daily round. It starts by itself on weekdays
+  (timer `bobby-round`, 08:30), because the owner asked for that on 2026-12-29: "can you automatically start a hedgefund session at the start of each weekday?"
+  (docs/decisions/0003, update 2026-12-29). Apart from that only the owner starts one: by hand, or by asking their master
+  session that day in their own words (same record, update 2026-12-24).
 - Data sources: open/official APIs first; check terms of use before automating any download (earnings-call webcasts, fund holdings).
 - Downloaded data lives in `~/bobby-hedgefund-data/` (outside the repo, ADR 0001) and is never committed. Archived files
   and manifest lines are never changed or deleted. Requests to outside services carry a generic client name: never the

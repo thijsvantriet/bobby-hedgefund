@@ -710,8 +710,10 @@ def test_the_scheduled_start_of_a_weekday(tmp_path: Path) -> None:
     assert submit(text, **job) == 2  # no ticket: somebody copied the sentence
     ticket(today, 5)
     assert submit(text, **job) == weekday
+    assert submit(text, **job) == 2  # the ticket is used up
     assert submit(text + " Be quick.", **job) == 2
     assert submit(scheduled.prompt(today - timedelta(days=1)), **job) == 2
+    ticket(today, 5)
     assert submit(text, CLAUDE_CODE_ENTRYPOINT="sdk-cli") == 2
     for day, age in ((today, 700), (today, -60), (today - timedelta(days=1), 5)):
         ticket(day, age)

@@ -379,10 +379,14 @@ def scheduled_now(prompt: str) -> bool:
 
     try:
         day = today()
-        ticket = json.loads((data_dir() / TICKET).read_text(encoding="utf-8"))
+        if prompt != SCHEDULED.format(day=day):
+            return False
+        path = data_dir() / TICKET
+        ticket = json.loads(path.read_text(encoding="utf-8"))
+        path.unlink()  # used up: a ticket lets one session in
         age = time.time() - float(ticket["time"])
         fresh = ticket["day"] == day and 0 <= age <= TICKET_SECONDS
-        return prompt == SCHEDULED.format(day=day) and date.fromisoformat(day).weekday() < 5 and fresh
+        return date.fromisoformat(day).weekday() < 5 and fresh
     except Exception:
         return False
 

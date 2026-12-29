@@ -11,8 +11,8 @@ changed at a monthly review (section 9).
 
 - A team of AI agents runs three paper funds of small and mid-size biotech companies, next to two funds without AI
   and three index funds, for 26 weeks.
-- The agents work in one Claude Code session a day that the owner opens by hand (or asks their master session to open,
-  see Changes, 2026-12-24). No scheduled sessions, no Claude API.
+- The agents work in one Claude Code session a day. On weekdays it starts by itself (see Changes, 2026-12-29); the owner
+  can also open it by hand or ask their master session to (Changes, 2026-12-24). No Claude API.
 - Every decision is written to a public log with its reasoning *before* the market can act on it, and is never
   edited afterwards.
 - The experiment does not try to prove that the agents beat the market: six months is too short for that
@@ -20,13 +20,14 @@ changed at a monthly review (section 9).
   fund setups**, and **whether the agents' stated probabilities are any good**.
 
 Fixed earlier, not reopened here: paper money only; agents are tested forward only; every decision logged and never
-edited; sessions opened by hand; the repository is public, holds no keys, addresses, home details or source data, and
+edited; sessions opened by hand (since 2026-12-29 also by a timer, see Changes); the repository is public, holds no keys, addresses, home details or source data, and
 follows and credits every source (`CLAUDE.md`, README "Data sources and credit").
 
 ## 1. The daily session
 
-The owner opens a Claude Code session in the project folder and types `/bobbyhedgefund-day` (or asks their master session
-to start the round: see Changes, 2026-12-24). **That is the owner's only
+On weekdays the round starts by itself at 08:30 (see Changes, 2026-12-29), so the owner has nothing to do. Otherwise the
+owner opens a Claude Code session in the project folder and types `/bobbyhedgefund-day` (or asks their master session
+to start the round: see Changes, 2026-12-24). **That is then the owner's only
 action** (owner, 2026-11-17: one thing per session, not three). Everything after it runs by itself, including
 publishing; the owner may walk away.
 
@@ -501,3 +502,9 @@ text above:
 it, that day and in their own words, in their master session (the session through which they start and follow their
 other sessions); that session then opens the fresh one and passes the words on. Still one action of the owner and one
 round a day; no timer, no other session and no file can stand in for the owner.
+
+**2026-12-29, decision record 0003, update** (owner: "can you automatically start a hedgefund session at the start of each weekday?"). A timer
+starts the round at 08:30 on every weekday the US market is open. This replaces "no scheduled sessions" and "no timer" above
+and in the change of 2026-12-24. All other rules stay: one round a day, a fresh session, nothing caught up, the same
+checks and fill days. The owner can still start a round by hand or through their master session, for example on a day on which
+the scheduled one did not run.

@@ -20,7 +20,8 @@ cp "$here"/bobby-prices.service "$here"/bobby-prices.timer "$here"/bobby-prices-
 cp "$here"/bobby-trials.service "$here"/bobby-trials.timer "$here"/bobby-trials-alert.service "$dest"/
 cp "$here"/bobby-round.service "$here"/bobby-round.timer "$here"/bobby-round-alert.service "$dest"/
 # Rounds start on one machine only: this one from now on (docs/decisions/0003, update 2026-12-29).
-"$HOME/.local/bin/bobby-round" here
+# After a move this refuses, and says what to do first; the other timers are installed all the same.
+"$HOME/.local/bin/bobby-round" here || true
 systemctl --user daemon-reload
 systemctl --user enable --now bobby-archive.timer bobby-prices.timer bobby-trials.timer bobby-round.timer
 systemctl --user list-timers bobby-archive.timer bobby-prices.timer bobby-trials.timer bobby-round.timer --no-pager
