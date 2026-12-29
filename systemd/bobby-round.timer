@@ -6,8 +6,8 @@ Description=Bobby Hedgefund: start the daily round on weekdays at 08:30
 # spare when a nightly job is late. The program itself leaves out the days the US market is closed, and starts nothing
 # after 13:00 (docs/decisions/0003, update 2026-12-29).
 OnCalendar=Mon..Fri *-*-* 08:30:00
-# The machine was off at 08:30: run as soon as it is back. The program looks first whether today still needs a round.
-Persistent=true
+# The machine was off at 08:30, or stopped later that morning: bobby-round-boot.timer. (No Persistent=: that looks only at
+# whether 08:30 was reached, so it would do nothing after a restart at 09:00.)
 
 [Install]
 WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Bobby Hedgefund: look after the daily round once more when the machine has started
+
+[Timer]
+# The machine was off at 08:30, or went down while bobby-round was waiting or a round was running. The program looks first
+# whether today still needs a round, and tells the owner when one broke off (docs/decisions/0003, update 2026-12-29).
+OnStartupSec=5min
+Unit=bobby-round.service
+
+[Install]
+WantedBy=timers.target

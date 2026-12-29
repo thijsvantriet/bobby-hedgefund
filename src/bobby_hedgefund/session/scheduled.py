@@ -1,6 +1,6 @@
 """`bobby-round`: the start of the daily round on weekdays, without the owner (docs/decisions/0003, update 2026-12-29).
 
-A timer runs this at 08:30, or as soon as the machine is back when it was off then. It decides whether today needs a
+A timer runs this at 08:30, and another one five minutes after the machine starts. It decides whether today needs a
 round, waits for last night's jobs, starts **one fresh Claude Code session** with the round's command, and watches it
 until the round is done. It runs no step of the round itself and decides nothing about it: every check of `bobby-session
 start` holds as for any other round.
@@ -251,7 +251,7 @@ def verdict(mode: str, world: World) -> Verdict:
     if not wrong and mode == paths.LIVE:
         wrong = world.unreachable()
     if local.time() >= LAST and mode == paths.LIVE:  # a try-out may run at any hour
-        why = wrong or "the machine was off or busy this morning"
+        why = wrong or "nothing ran this morning (the machine or the timer was off)"
         return Verdict("tell", f"No round started today before {LAST:%H:%M}: {why}. {ASK}")
     return Verdict("wait", wrong) if wrong else Verdict("start", "")
 
@@ -267,9 +267,9 @@ def lost_day(world: World) -> str:
     while day >= FIRST_DAY and not calendar.is_trading_day(day):
         day -= timedelta(days=1)
     folder = paths.mode_root(paths.LIVE) / "rounds" / day.isoformat()
-    if day < FIRST_DAY or (folder / "published.json").exists() or _told(day):
+    if day < FIRST_DAY or (folder / "published.json").exists() or _told(day, final=True):
         return ""
-    return f"There was no finished round on {day:%A} {day.day} {day:%B}: that day is skipped. Today's round goes ahead."
+    return f"There was no finished round on {day:%A} {day.day} {day:%B}: that day is skipped."
 
 
 def _clock(when: datetime) -> str:
@@ -346,7 +346,7 @@ def run(mode: str, world: World) -> int:
     began = world.now()
     found = verdict(mode, world)
     if mode == paths.LIVE and found.what in ("start", "wait") and (lost := lost_day(world)):
-        _tell(world, lost)
+        _tell(world, lost, final=False)
     while True:
         if found.what == "wait":
             if found.why != waited:
@@ -357,7 +357,7 @@ def run(mode: str, world: World) -> int:
             )
             late = world.now() - began >= PATIENCE
             if late and found.why != RUNNING and not _told(_day(world.now()), text[:LONGEST]):
-                _tell(world, text)
+                _tell(world, text, final=False)
             world.sleep(120)
         elif found.what == "start":
             found = start(mode, world)
@@ -380,7 +380,7 @@ def run(mode: str, world: World) -> int:
         steps.check_stop_file(paths.mode_root(mode), world.now())  # its coming is noted for the log (record 0003)
     text = found.why
     if refused and refused not in text:
-        text = f"Today's round was refused: {refused}. After that: {text}"
+        text = f"Today's round was refused: {refused}. It did not start after that either. {ASK}"
     if _told(_day(world.now()), text[:LONGEST]):
         print("the owner was told this today already")
         return 0
@@ -394,11 +394,12 @@ def _day(when: datetime) -> date:
     return when.astimezone(calendar.AMSTERDAM).date()
 
 
-def _tell(world: World, text: str) -> bool:
+def _tell(world: World, text: str, final: bool = True) -> bool:
+    """`final`: this message is how the day ended. The others (it waits; yesterday was lost) say nothing about that."""
     if not world.message(text[:LONGEST]):
         print("the phone message could not be sent", flush=True)
         return False
-    _note(world.now(), "told", text[:LONGEST])
+    _note(world.now(), "told" if final else "told-so-far", text[:LONGEST])
     return True
 
 
@@ -407,8 +408,8 @@ def _note(now: datetime, what: str, why: str) -> None:
         fh.write(json.dumps({"time": iso(now), "what": what, "why": why}) + "\n")
 
 
-def _told(day: date | None, text: str | None = None) -> bool:
-    """Was the owner told this (without a text: told anything) on this day (without a day: ever)?"""
+def _told(day: date | None, text: str | None = None, final: bool = False) -> bool:
+    """Was the owner told this (without a text: anything; `final`: how the day ended) on this day (or ever)?"""
     try:
         lines = [
             json.loads(x) for x in (paths.data_dir() / NOTES).read_text(encoding="utf-8").splitlines() if x.strip()
@@ -416,7 +417,7 @@ def _told(day: date | None, text: str | None = None) -> bool:
     except (OSError, ValueError):
         return False
     return any(
-        x.get("what") == "told"
+        x.get("what") in (("told",) if final else ("told", "told-so-far"))
         and (text is None or x.get("why") == text)
         and (day is None or _day(datetime.fromisoformat(x["time"])) == day)
         for x in lines
@@ -430,7 +431,7 @@ def here(moved: bool) -> int:
     if named and named != machine() and not moved:
         print(
             "NOT DONE: another machine starts the daily round, and two may never do that together. First switch the "
-            "timer off there (systemctl --user disable --now bobby-round.timer), then run here: "
+            "timer off there (systemctl --user disable --now bobby-round.timer bobby-round-boot.timer), then run here: "
             "bobby-round here --moved"
         )
         return 1
@@ -445,7 +446,7 @@ def main(argv: list[str] | None = None) -> int:
         "run: what the timer does; check: say what it would do now, and do nothing; "
         "here: from now on this is the machine that starts the rounds (systemd/install.sh runs this)"
     ))  # fmt: skip
-    parser.add_argument("--pilot", action="store_true", help="a try-out: a pilot round, also without the file LIVE")
+    parser.add_argument("--pilot", action="store_true", help="a try-out in a data folder without the file LIVE")
     parser.add_argument(
         "--moved", action="store_true", help="with here: the timer on the other machine is switched off"
     )
@@ -458,6 +459,11 @@ def main(argv: list[str] | None = None) -> int:
             found = verdict(mode, World())
             print(f"{found.what}: {found.why or 'a round would start now'}")
             return 0
+        if mode == paths.PILOT and paths.current_mode() == paths.LIVE:
+            print(
+                "NOT DONE: the file LIVE is there, so the session would run a real round; try it in another data folder"
+            )
+            return 1
         if mode == paths.LIVE and not run_by_the_timer():
             print(f"NOT DONE: a real round starts this way only from the timer's service ({UNIT})")
             return 1

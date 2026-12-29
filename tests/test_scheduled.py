@@ -161,7 +161,7 @@ def test_nothing_starts_after_one_o_clock(fake: Fake, monkeypatch: pytest.Monkey
 def test_a_machine_that_was_off_until_the_evening(fake: Fake) -> None:
     fake.time = datetime(2027, 1, 6, 18, 0, tzinfo=UTC)
     assert fake.run() == 0 and fake.launched == []
-    assert "machine was off" in fake.said[0] and "ask the master" in fake.said[0]
+    assert "nothing ran this morning" in fake.said[0] and "ask the master" in fake.said[0]
 
 
 def test_a_stop_file_and_another_machine(fake: Fake) -> None:
@@ -203,11 +203,12 @@ def test_a_day_that_was_lost_in_silence_is_told_once(fake: Fake) -> None:
     fake.time = datetime(2027, 1, 11, 7, 30, tzinfo=UTC)  # Monday; the machine was off all Friday
     fake.after_launch = lambda: fake.after(11, fake.finish)
     assert fake.run() == 0 and len(fake.launched) == 1
-    assert fake.said == [
-        "There was no finished round on Friday 8 January: that day is skipped. Today's round goes ahead."
-    ]
+    assert fake.said == ["There was no finished round on Friday 8 January: that day is skipped."]
+    # Tuesday too is lost, after a message that it was waiting: neither that nor Monday's message counts for it.
     fake.time = datetime(2027, 1, 12, 7, 30, tzinfo=UTC)
-    assert fake.run() == 0 and len(fake.said) == 1
+    scheduled._note(fake.time, "told-so-far", "Today's round is waiting")
+    fake.time = datetime(2027, 1, 13, 7, 30, tzinfo=UTC)
+    assert fake.run() == 0 and len(fake.said) == 2 and "Tuesday 12 January" in fake.said[1]
 
 
 def test_a_round_that_broke_off_before_a_restart_of_the_machine(fake: Fake) -> None:
@@ -271,6 +272,7 @@ def test_without_the_owners_go_nothing_runs(fake: Fake, capsys: pytest.CaptureFi
     assert scheduled.main(["run"]) == 1 and "live mode is switched off" in capsys.readouterr().out
     (fake.data / "LIVE").touch()
     assert scheduled.main(["run"]) == 1 and "only from the timer's service" in capsys.readouterr().out
+    assert scheduled.main(["run", "--pilot"]) == 1 and "would run a real round" in capsys.readouterr().out
 
 
 def test_only_one_machine_is_named(fake: Fake, capsys: pytest.CaptureFixture[str]) -> None:

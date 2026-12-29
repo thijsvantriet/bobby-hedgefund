@@ -414,8 +414,8 @@ leaves less time to wait for a late nightly job.
 - **It waits, until 13:00, for what mends itself:** a nightly job that is late, GitHub that does not answer, a
   GitHub login that is locked after a restart. After an hour the owner hears what it waits for. It asks before the start, because a refused start is written to the public log. After 13:00 nothing starts: a round begun by then is public
   before 14:00, which gives that day's opening price also in the weeks in which the market opens at 14:30 here.
-- **The machine was off at 08:30:** the timer fires as soon as it is back. Before 13:00 the round still runs; later, the owner
-  is told and can ask for one. A day lost without anybody hearing it (off all day, a power cut during the round) is told on
+- **The machine was off at 08:30:** a second timer runs the program five minutes after every start of the machine. Before
+  13:00 the round still runs; later, or when a round broke off, the owner is told and can ask for one. A day lost without anybody hearing it (off all day, a power cut during the round) is told on
   the next round day. It is never caught up.
 - **It watches the round**, for at most 75 minutes. A refused start is tried once more after half an hour, as this record
   allows. A round that broke off is not started again by itself: the clock of the round runs on from its first start, so
@@ -437,7 +437,7 @@ leaves less time to wait for a late nightly job.
 
 **What this changes in "Consequences" above.** "Nothing runs when the owner does not start it" no longer holds: about five
 rounds a week now run without anybody deciding so that day, about a fifth of the week's usage limit (pilot report). The cap of the spec (section 7)
-stands. To stop: `systemctl --user disable --now bobby-round.timer`; for one emergency: the `STOP` file.
+stands. To stop: `systemctl --user disable --now bobby-round.timer bobby-round-boot.timer`; for one emergency: the `STOP` file.
 **Hindsight:** no change, and one door less: the time of the round no longer depends on what somebody saw that morning.
 
 **Tried on 2026-12-29** (Claude Code 2.1.358), in a copy of the project with a data folder of its own; nothing of it is in any
@@ -449,7 +449,9 @@ separately. Not tried: a scheduled *real* round (publishing); its code is that o
 
 **Review.** A reviewer agent (Opus) said "fix first"; worked in, with tests: a GitHub login that is locked after a restart was
 noticed only when publishing; two starts within minutes of each other could disturb each other; a round GitHub did not get, and a day lost to a power cut,
-could pass in silence; the program could be started from a command line; a second machine could be switched on without a word about the first.
+could pass in silence; the program could be started from a command line; a second machine could be switched on without a word about the first. A second look at the fixes found three more, worked in:
+a restart of the machine after 08:30 was not looked at any more that day, a try-out could have started a real round, and a lost day stayed
+silent when the owner had been told something else that day.
 
 ## Sources
 Read on 2026-11-17 unless noted.

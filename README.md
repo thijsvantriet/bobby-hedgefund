@@ -428,8 +428,8 @@ bobby-session prepare              # build today's session folder at the data cu
 Design: docs/SPEC.md section 1; docs/decisions/0003 and 0009. **Until the file `LIVE` is in the data folder every round
 is a pilot round: its trades do not count and nothing is sent to GitHub.**
 
-**On weekdays it starts by itself** (docs/decisions/0003, update 2026-12-29). A timer runs `bobby-round` at 08:30, or
-as soon as the machine is back when it was off then. It opens a fresh background session when the US market is open today and
+**On weekdays it starts by itself** (docs/decisions/0003, update 2026-12-29). A timer runs `bobby-round` at 08:30, and
+another one five minutes after the machine starts, for a machine that was off or went down that morning. It opens a fresh background session when the US market is open today and
 there is no round yet, waits until 13:00 for a late nightly job, the internet or the GitHub login, and watches the round to its end. When something goes wrong
 the owner gets a phone message "Bobby round" with the reason; a round that went well sends none.
 
@@ -437,12 +437,13 @@ the owner gets a phone message "Bobby round" with the reason; a round that went 
 bobby-round check                             # what it would do right now, and why; starts nothing
 systemctl --user list-timers bobby-round.timer        # when it comes next
 journalctl --user -u bobby-round --since today        # what it did today
-systemctl --user disable --now bobby-round.timer      # stop starting rounds (enable --now: start again)
+systemctl --user disable --now bobby-round.timer bobby-round-boot.timer      # stop starting rounds
+systemd/install.sh                            # start again (or: enable --now bobby-round.timer, enable bobby-round-boot.timer)
 systemctl --user start --no-block bobby-round         # what the timer does, now: it can start a real round
 ```
 
 **Moving to another machine.** Rounds may start on one machine only. In this order: on the old machine
-`systemctl --user disable --now bobby-round.timer` (with the other timers, and not while a round runs); copy the data folder;
+`systemctl --user disable --now bobby-round.timer bobby-round-boot.timer` (with the other timers, and not while a round runs); copy the data folder;
 on the new one log in to Claude Code and `gh`, open Claude Code once in the project folder and accept that the folder is trusted,
 run `systemd/install.sh` there, and then `bobby-round here --moved`. Until that last step a copy of the data folder starts
 nothing on the new machine and says so by phone. The program cannot see whether the old machine's timer is really off: that is the
