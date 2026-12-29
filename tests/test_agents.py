@@ -12,7 +12,7 @@ import pytest
 
 from bobby_hedgefund.archive.store import sha256_hex
 from bobby_hedgefund.funds import orders
-from bobby_hedgefund.session import answers, marker, roles, tasks
+from bobby_hedgefund.session import answers, marker, roles, scheduled, tasks
 
 REPO = Path(__file__).resolve().parents[1]
 AGENTS = REPO / ".claude" / "agents"
@@ -690,3 +690,31 @@ def test_only_the_owner_starts_a_round(tmp_path: Path) -> None:
     # Plan mode is refused also when the owner asked.
     plan = {"permission_mode": "plan", "session_id": "s", "prompt": asked}
     assert hook("not-in-plan", plan, tmp_path, **job)[0] == 2
+
+
+def test_the_scheduled_start_of_a_weekday(tmp_path: Path) -> None:
+    """The owner's standing request of 2026-12-29: only the timer's own sentence, right after its ticket."""
+    today = datetime.now(ZoneInfo("Europe/Amsterdam")).date()
+    job = {"CLAUDE_JOB_DIR": "/somewhere/jobs/1", "CLAUDE_CODE_ENTRYPOINT": "cli"}
+
+    def submit(prompt: str, **env: str) -> int:
+        event = {"hook_event_name": "UserPromptSubmit", "permission_mode": "auto", "session_id": "s", "prompt": prompt}
+        return hook("asked-by-owner", event, tmp_path, **env)[0]
+
+    def ticket(day: object, age: float) -> None:
+        body = {"day": str(day), "time": time.time() - age}
+        (tmp_path / scheduled.TICKET).write_text(json.dumps(body))
+
+    weekday = 0 if today.weekday() < 5 else 2  # on a Saturday or Sunday even the timer's own sentence is refused
+    text = scheduled.prompt(today)
+    assert submit(text, **job) == 2  # no ticket: somebody copied the sentence
+    ticket(today, 5)
+    assert submit(text, **job) == weekday
+    assert submit(text + " Be quick.", **job) == 2
+    assert submit(scheduled.prompt(today - timedelta(days=1)), **job) == 2
+    assert submit(text, CLAUDE_CODE_ENTRYPOINT="sdk-cli") == 2
+    for day, age in ((today, 700), (today, -60), (today - timedelta(days=1), 5)):
+        ticket(day, age)
+        assert submit(text, **job) == 2, (day, age)
+    (tmp_path / scheduled.TICKET).write_text("garbage")
+    assert submit(text, **job) == 2
