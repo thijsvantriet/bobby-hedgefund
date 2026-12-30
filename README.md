@@ -6,9 +6,9 @@ a world index fund; docs/SPEC.md).
 
 **This is an experiment with paper money. Nothing here is investment advice, and no real money is traded.**
 
-**How far it is (2026-12):** the data streams, the agents and the daily round exist; the pilot ran (paper money,
-pilot only, nothing counts) and passed: the owner said go on 2026-12-03. **The funds start on Monday 28 December
-2026** (announced 2026-12-24). No live funds and no results yet. The log below shows each step.
+**How far it is (2026-12-29):** the pilot passed, and **the funds started on Monday 28 December 2026** (announced 2026-12-24;
+paper money). Every weekday the US market is open a round starts by itself. The decisions are in `track-record/`. The log below
+shows each step.
 
 ## Status
 2026-11-15: project named Bobby Hedgefund (repo and folder `bobby-hedgefund`, renamed from biotech-agents). Idea brainstormed with Claude (see docs/IDEA.md, incl. a prior-art check). Project folder created; no spec, no code yet.
@@ -174,6 +174,16 @@ docs/plans/PUBLISHING-FOR-REAL.md, section 3. No real round ran.
 
 2026-12-24: **the start date: Monday 28 December 2026** (owner). On that day the five paper funds start with $1,000,000 of
 paper money each and the first real round runs; the 26 weeks count from then.
+
+2026-12-28 and 29: **the funds started, and the first two real rounds ran** (11 minutes each, both published; started through
+the master session).
+
+2026-12-29: **the round starts by itself on weekdays, at 08:30** (owner: "can you automatically start a hedgefund session at
+the start of each weekday?"; record 0003, update 2026-12-29; "The daily round" below). Merged and
+switched on 2026-12-30 (PR #40); the first scheduled round is that of 2026-12-31.
+
+2026-12-30: third real round, started by hand once more. Its first start was refused: the nightly archive had not run. After a run
+of the archive by hand it went through and was published.
 
 ## Next step
 The plan is docs/SPEC.md ("Order of work"). In short:
@@ -421,7 +431,28 @@ bobby-session prepare              # build today's session folder at the data cu
 Design: docs/SPEC.md section 1; docs/decisions/0003 and 0009. **Until the file `LIVE` is in the data folder every round
 is a pilot round: its trades do not count and nothing is sent to GitHub.**
 
-**The owner's one action:** open a fresh session in this folder (a new one, or `/clear`) and type
+**On weekdays it starts by itself** (docs/decisions/0003, update 2026-12-29). A timer runs `bobby-round` at 08:30, and
+another one five minutes after the machine starts, for a machine that was off or went down that morning. It opens a fresh background session when the US market is open today and
+there is no round yet, waits until 13:00 for a late nightly job, the internet or the GitHub login, and watches the round to its end. When something goes wrong
+the owner gets a phone message "Bobby round" with the reason; a round that went well sends none.
+
+```
+bobby-round check                             # what it would do right now, and why; starts nothing
+systemctl --user list-timers bobby-round.timer        # when it comes next
+journalctl --user -u bobby-round --since today        # what it did today
+systemctl --user disable --now bobby-round.timer bobby-round-boot.timer      # stop starting rounds
+systemd/install.sh                            # start again (or: enable --now bobby-round.timer, enable bobby-round-boot.timer)
+systemctl --user start --no-block bobby-round         # what the timer does, now: it can start a real round
+```
+
+**Moving to another machine.** Rounds may start on one machine only. In this order: on the old machine
+`systemctl --user disable --now bobby-round.timer bobby-round-boot.timer` (with the other timers, and not while a round runs); copy the data folder;
+on the new one log in to Claude Code and `gh`, open Claude Code once in the project folder and accept that the folder is trusted,
+run `systemd/install.sh` there, and then `bobby-round here --moved`. Until that last step a copy of the data folder starts
+nothing on the new machine and says so by phone. The program cannot see whether the old machine's timer is really off: that is the
+step that keeps two machines from running the same day. To go back: the same steps the other way round. `bobby-round check` shows on either machine where it stands.
+
+**By hand:** open a fresh session in this folder (a new one, or `/clear`) and type
 `/bobbyhedgefund-day`. Everything after that runs by itself. The command refuses in plan mode (before anything
 runs, so nothing is used up: switch it off with Shift+Tab and type the command again), in a session that is not fresh,
 in one that has done a round before, when the day already has a round, when last night's jobs did not run, when
@@ -429,7 +460,8 @@ the project folder has changes that are not committed, and while a file named `S
 round also refuses without internet, or when the folder is not equal to `main` on GitHub. When GitHub could not be
 reached at the end of a round, the summary says NOT PUBLISHED YET; the next `/bobbyhedgefund-day` sends that commit first.
 
-**Started through the master session** (docs/decisions/0003, update 2026-12-24). The owner may also ask for the round in
+**Started through the master session** (docs/decisions/0003, update 2026-12-24), for example when the scheduled round did
+not run. The owner may also ask for the round in
 their master session, on that day and in their own words. That session then runs this in the project folder (not in a
 worktree), with the date and the words filled in and the rest as it stands (written this way, an apostrophe in the
 words does no harm):
@@ -524,7 +556,8 @@ Design: docs/decisions/0009 and 0003 (point 3).
   - *not-in-plan*: refuses `/bobbyhedgefund-day` typed in plan mode, before its first step runs (pilot report,
     proposal 4; tested 2026-12-12 in a copy of the project);
   - *asked-by-owner*: only the owner starts a round. In a background session it refuses the command unless today's date
-    and the owner's own words stand behind it; a program without a person (`claude -p`) and a model that starts the
+    and the owner's own words stand behind it, or it is the timer's fixed sentence right after `bobby-round` announced it
+    (record 0003, update 2026-12-29); a program without a person (`claude -p`) and a model that starts the
     skill by itself are always refused (record 0003, update 2026-12-24).
 - **Outside a round all but the fence, not-in-plan and asked-by-owner do nothing** (and the fence exists only inside an agent). A round is active while `round-active.json` in the data folder
   names the running session and is younger than 90 minutes.
@@ -602,13 +635,13 @@ bobby-funds event --kind "cash takeover" --cik ... --effective ... --filing <SEC
 - The index funds XBI, IBB and URTH are bought on day one and held; their values are stored privately only.
 
 ## Track record
-None yet: the funds have not started. The plan is to publish it in this repository: every decision of every fund with
+In `track-record/` since 2026-12-28: every decision of every fund with
 its reasoning and time, the day it was filled, the score of every forecast, and a regular plain-language report.
 Fund values, returns and comparisons with index funds are not published: the price service's terms do not allow
 public display of anything computed from its prices (docs/decisions/0007). They are kept privately.
 Published decisions are never edited afterwards. That nothing is added with hindsight follows from fixed rules
 (docs/SPEC.md, section 2): a decision is public before the price it gets exists, and published history cannot be rewritten.
-The record will be built from real market and trial data; the data files themselves are not published (see below),
+The record is built from real market and trial data; the data files themselves are not published (see below),
 only our own numbers and conclusions, with the sources named. The form is set in docs/SPEC.md, section 5: a folder
 `track-record/` with the decision log, a readable page per day, the forecasts and a monthly letter.
 

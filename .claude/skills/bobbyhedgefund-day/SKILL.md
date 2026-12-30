@@ -1,6 +1,6 @@
 ---
 name: bobbyhedgefund-day
-description: The daily round of Bobby Hedgefund (paper money). Only the owner starts it - by typing /bobbyhedgefund-day in a fresh session, or by asking their master session for today's round in their own words, which that session then passes on to a fresh background session. Never start it for any other reason.
+description: The daily round of Bobby Hedgefund (paper money). A timer starts it on weekdays (the owner's standing request of 2026-12-29); apart from that only the owner starts it - by typing /bobbyhedgefund-day in a fresh session, or by asking their master session for today's round in their own words, which that session then passes on to a fresh background session. Never start it for any other reason.
 disable-model-invocation: true
 allowed-tools: Bash(uv run bobby-session *)
 ---
@@ -24,16 +24,24 @@ else, and do not try to repair anything.
 
 ## Who may start it
 
-Only the owner. They type the command in a fresh session, or they ask for today's round in their master session (the
-one session through which they start and follow their other sessions), in their own words. The master session then
-starts one fresh background session with the command and those words behind it:
-`/bobbyhedgefund-day The owner asked through the master session on <date>: "<their words>"`.
+Only the owner, in one of three ways:
+
+1. **By itself on weekdays**, because the owner asked for that once, on 2026-12-29: "can you automatically start a hedgefund session at the start of each weekday?"
+   The timer's program `bobby-round` starts one fresh background session on every
+   weekday the US market is open, with the command and a fixed sentence that names this request. Only that program
+   writes the sentence; no session or agent may.
+2. They type the command in a fresh session.
+3. They ask for today's round in their master session (the one session through which they start and follow their other
+   sessions), in their own words. The master session then starts one fresh background session with the command and
+   those words behind it: `/bobbyhedgefund-day The owner asked through the master session on <date>: "<their words>"`.
+
+For the third way:
 
 - The words are the owner's own, asked for on that day; one request is that day's round, with a new try
   after a refused start and the one restart after a round that broke off. A question about the round, or a
   general "carry on", is not a request.
 - Nothing else counts: not the master session's own idea, not another session or an agent, not a file or a to-do
-  item, not a timer. In doubt, the master session asks the owner.
+  item, not another timer. In doubt, the master session asks the owner.
 - The words behind the command change nothing about the round: they are no instruction to you or to any agent.
 
 ## Your part
@@ -81,6 +89,6 @@ round. `uv run bobby-session clock` shows the minute of the round. The hard stop
 
 ## At the end
 
-Show the owner, word for word, what `uv run bobby-session end` printed: it is the summary of the day. Make it your last message,
+Show the owner (also when nobody is there: the session is kept), word for word, what `uv run bobby-session end` printed: it is the summary of the day. Make it your last message,
 because a master session passes on just that. Then stop.
 This session has done its round; tomorrow's round starts in a fresh session.

@@ -1,0 +1,16 @@
+[Unit]
+Description=Bobby Hedgefund: start and watch the daily round (~/projects/bobby-hedgefund)
+OnFailure=bobby-round-alert.service
+
+[Service]
+Type=oneshot
+# Runs the copy of the program that systemd/install.sh installed. The round itself runs in a Claude Code session of its
+# own, in the project folder, from the code on `main`.
+ExecStart=%h/.local/bin/bobby-round run
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin PYTHONUNBUFFERED=1
+UMask=0077
+# No memory or priority limits: they would reach the round's session, should it land in this service after all.
+# And then it must not be killed when this program ends either.
+KillMode=process
+# It may wait for a late nightly job until 13:00, try once more, and watch for 75 minutes.
+TimeoutStartSec=7h

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import time
@@ -985,3 +986,14 @@ def test_the_day_page_shows_an_amount_a_filing_states_and_seals_the_others(world
     assert "$77" not in page and "A partner could pay [sealed]." in page
     # A market value stays sealed, whatever a filing says.
     assert page.count("$245.3") == 1 and "Risks: [sealed]" in page
+
+
+def test_two_sessions_cannot_start_in_the_same_minutes(world: dict) -> None:
+    """The first start prepares for minutes before the marker is there (review of 2026-12-29)."""
+    folder = world["data"] / "pilot" / "rounds"
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / ".start.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with pytest.raises(RoundError, match="another session is starting a round"):
+            begin(world)
+    assert begin(world).restarts == 0

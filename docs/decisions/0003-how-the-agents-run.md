@@ -51,8 +51,8 @@ such schedules end after seven days.
 
 ### 1. Sessions opened by hand (option E)
 - One Claude Code session per day, in the project folder, started by the owner typing `/bobbyhedgefund-day` (since
-  2026-12-24 also by the owner asking their master session, see the update of that day). No timer, no scheduled task, no
-  API.
+  2026-12-24 also by the owner asking their master session, since 2026-12-29 by a timer on weekdays, see the updates of
+  those days). No API. (Until 2026-12-29: no timer, no scheduled task.)
 - The command is a file in this repository (`.claude/skills/bobbyhedgefund-day/`), set so that only typing it
   starts it (since 2026-12-24: typing it or passing it on, see the update of that day): a model cannot start it by
   itself.
@@ -375,6 +375,85 @@ ordinary use or "automated access" in the sense of the consumer terms. We read i
 time, for one session, and nothing repeats by itself. That is our reading, not Anthropic's word; if they say otherwise,
 this update is undone and typing the command is again the only way.
 
+## Update 2026-12-29: the round starts by itself on weekdays
+Why: the owner, one day after the start: "can you automatically start a hedgefund session at the start of each weekday?
+i think its weekday right so not saturday and sunday?" That is a standing request. It replaces the rule of 2026-12-24
+that the owner asks each day, for the scheduled start only, and the words "no timer" and "no scheduled task" in this record.
+
+**What starts it**
+
+| Option | For | Against |
+|---|---|---|
+| **A systemd timer on the machine that has the data, which opens a background session with the command** | Runs without a login or a window; the same kind of session as on 28 and 29 December, with the same checks; the project's other jobs work this way | The machine must be on. No page of Anthropic names this exact set-up (below) |
+| A scheduled task of the desktop app | Documented by name | Runs only while the app is open; needs a desktop |
+| A scheduled task in the cloud | Documented by name; needs no machine | Starts from a copy of the repository: it cannot read the data folder, which may not be public (unchanged since 2026-11-17) |
+| `claude -p` from a timer | The documented form for scripts | Ends with its answer; the round's session starts agents in the background and was never tried this way |
+| The master session starts it each day | Nothing to build | Depends on one session being open and awake |
+
+**May a subscription be used for this?** Option B of this record was turned down in November because the consumer terms bar
+automated access "except … via an Anthropic API Key or where we otherwise explicitly permit it". Read again on 2026-12-29:
+- the terms still say that;
+- Anthropic now documents automatic use with a subscription in several places: scheduled tasks on one's own machine start a session by themselves;
+  a one-year login "for CI pipelines, scripts" exists for subscribers; `claude agents --json` is meant, among other things, for "a scheduler"; the help
+  centre says that `claude -p` keeps drawing on the subscription's limits.
+
+We read that as permission for one person's own scheduled use with the unchanged program. **No page says it in so many words for a systemd
+timer: that is our reading, not Anthropic's word.** If they say otherwise, the timer is switched off and the owner starts the round again.
+
+**Which days.** The owner's guess is right, with one addition: Monday to Friday, **without the days the US market is closed**
+(ten a year; the first is Friday 1 January 2027). Orders are filled at a US opening price and such a day has none; the
+spec does not count it as a skipped day; the next round sees all the news of the days between.
+
+**What time: 08:30 Amsterdam time.** The prices of the day before are downloaded at 07:30. A round takes about 12
+minutes and at most 45, so its decisions are public hours before the opening they are filled at. Starting earlier would gain nothing; starting later
+leaves less time to wait for a late nightly job.
+
+**Decision.** `bobby-round run` (`session/scheduled.py`), started by `systemd/bobby-round.timer`.
+- **It asks first whether today needs a round.** Not on a closed day, not when the day has one, not while one is running,
+  not with a `STOP` file, not after the 26 weeks (last day 2027-06-27: then the owner decides).
+- **It waits, until 13:00, for what mends itself:** a nightly job that is late, GitHub that does not answer, a
+  GitHub login that is locked after a restart. After half an hour the owner hears what it waits for (on 2026-12-30
+  a round started by hand was refused because the nightly archive had not run: such a job does not mend itself). It asks before the start, because a refused start is written to the public log. After 13:00 nothing starts: a round begun by then is public
+  before 14:00, which gives that day's opening price also in the weeks in which the market opens at 14:30 here.
+- **The machine was off at 08:30:** a second timer runs the program five minutes after every start of the machine. Before
+  13:00 the round still runs; later, or when a round broke off, the owner is told and can ask for one. A day lost without anybody hearing it (off all day, a power cut during the round) is told on
+  the next round day. It is never caught up.
+- **It watches the round**, for at most 75 minutes. A refused start is tried once more after half an hour, as this record
+  allows. A round that broke off is not started again by itself: the clock of the round runs on from its first start, so
+  a restart soon has no time left to decide anything.
+- **The owner hears what went wrong**, by a phone message "Bobby round" with the reason: no round before 13:00, refused twice,
+  stopped halfway, hanging, or not received by GitHub. When the program itself fails, systemd sends a message. A round that
+  went well sends none.
+- **Only the timer's program can use this way in.** The check *asked-by-owner* accepts one fixed sentence, with today's date,
+  on a weekday, in a background session, and only within ten minutes after `bobby-round` has put down a ticket in the data folder;
+  the ticket lets one session in. And `bobby-round` starts a real round only when it runs as the timer's service, not from a command line.
+  Everything else it refused, it still refuses. As before it stops slips, not a session that sets out to cheat.
+- **Two starts at once.** `start` now holds a lock until the "round active" marker is written; until then (one to five
+  minutes) a second start could not see the first. The timer's program leaves a round that somebody else started alone.
+- **One machine.** The data folder names the machine that starts the rounds; a copy of it on another machine starts nothing there
+  and says so, until somebody runs `bobby-round here --moved`. No machine can see whether the other one's timer is off: at a move
+  that is a step for a person (README, "Moving to another machine"). Were both on, then from the second day the one that
+  is behind is refused, because its folder is not equal to `main` on GitHub.
+- **It never updates or repairs anything.** A project folder that is not equal to `main` on GitHub is a refused start, and a message.
+
+**What this changes in "Consequences" above.** "Nothing runs when the owner does not start it" no longer holds: about five
+rounds a week now run without anybody deciding so that day, about a fifth of the week's usage limit (pilot report). The cap of the spec (section 7)
+stands. To stop: `systemctl --user disable --now bobby-round.timer bobby-round-boot.timer`; for one emergency: the `STOP` file.
+**Hindsight:** no change, and one door less: the time of the round no longer depends on what somebody saw that morning.
+
+**Tried on 2026-12-29** (Claude Code 2.1.358), in a copy of the project with a data folder of its own; nothing of it is in any
+log that counts. A systemd service with the bare environment of the timer ran `bobby-round`; the round's session passed the check
+with the timer's sentence, and a whole pilot round (Careful fund only) ran to its summary without a person: 9 minutes. Found by it: the list of
+sessions, narrowed to one folder, was empty for a worktree, so the program would have reported a round that was running
+well as stopped; it now looks in the whole list. That is why the round was watched to its end by the corrected program, started
+separately. Not tried: a scheduled *real* round (publishing); its code is that of the rounds of 28 and 29 December.
+
+**Review.** A reviewer agent (Opus) said "fix first"; worked in, with tests: a GitHub login that is locked after a restart was
+noticed only when publishing; two starts within minutes of each other could disturb each other; a round GitHub did not get, and a day lost to a power cut,
+could pass in silence; the program could be started from a command line; a second machine could be switched on without a word about the first. A second look at the fixes found three more, worked in:
+a restart of the machine after 08:30 was not looked at any more that day, a try-out could have started a real round, and a lost day stayed
+silent when the owner had been told something else that day.
+
 ## Sources
 Read on 2026-11-17 unless noted.
 - Claude Code documentation: [skills and typed commands](https://code.claude.com/docs/en/skills.md),
@@ -384,6 +463,13 @@ Read on 2026-11-17 unless noted.
   [scheduled tasks in the desktop app](https://code.claude.com/docs/en/desktop-scheduled-tasks.md),
   [running without a person](https://code.claude.com/docs/en/headless.md),
   [background sessions](https://code.claude.com/docs/en/agent-view.md) (2026-12-24)
+- Read on 2026-12-29: [scheduling options](https://code.claude.com/docs/en/scheduled-tasks.md),
+  [scheduled tasks in the desktop app](https://code.claude.com/docs/en/desktop-scheduled-tasks.md),
+  [cloud scheduled tasks](https://code.claude.com/docs/en/routines.md),
+  [login for scripts](https://code.claude.com/docs/en/authentication.md),
+  [the session list for a scheduler](https://code.claude.com/docs/en/agent-view.md),
+  [Agent SDK and `claude -p` with a Claude plan](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan),
+  the consumer terms and the legal page again (below); [systemd timers](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
 - Terms: [Anthropic consumer terms](https://www.anthropic.com/legal/consumer-terms),
   [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance.md)
 - Filling at the next opening price: [Backtrader, "cheat-on-open"](https://www.backtrader.com/docu/cerebro/cheat-on-open/cheat-on-open/),

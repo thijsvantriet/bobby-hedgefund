@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import shutil
 from datetime import UTC, date, datetime, timedelta
@@ -334,7 +335,14 @@ def start(
     paths.check_mode(mode)
     root = paths.mode_root(mode)
     try:
-        return _start(mode, root, session_id, cwd, dry_run, relaxed_clock, stand_ins, now, project, claude_code)
+        # Held until the "round active" marker is written, minutes later: until then a second one cannot see it.
+        (root / "rounds").mkdir(parents=True, exist_ok=True, mode=0o700)
+        with open(root / "rounds" / ".start.lock", "a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise RoundError("another session is starting a round right now") from None
+            return _start(mode, root, session_id, cwd, dry_run, relaxed_clock, stand_ins, now, project, claude_code)
     except Exception as exc:
         # Whatever stopped the start, the next round's log says that a start was refused, and why.
         said = str(exc) if isinstance(exc, RoundError | prep.PrepareError) else type(exc).__name__

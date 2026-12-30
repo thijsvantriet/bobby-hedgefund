@@ -13,8 +13,9 @@ One file, eight checks, chosen by the first argument:
     not-in-plan    when the owner submits a prompt: `/bobbyhedgefund-day` is refused in plan mode, before its first
                    step runs, so no round and no restart is used up (pilot report 2026-12, proposal 4)
     asked-by-owner when a prompt is submitted, and before a skill is started: only the owner starts a round. A session
-                   in the background needs the day and the owner's own words behind the command, and neither a model
-                   nor a program without a person starts it (docs/decisions/0003, update 2026-12-24)
+                   in the background needs the day and the owner's own words behind the command, or is the scheduled
+                   start of a weekday that the owner asked for on 2026-12-29; neither a model nor a program without a
+                   person (`claude -p`) starts it (docs/decisions/0003, updates 2026-12-24 and 2026-12-29)
 
 Each reads Claude Code's description of the event from standard input. A refusal is exit code 2 with the reason
 on standard error; anything else is exit code 0. (Claude Code blocks a tool only on exit code 2.)
@@ -350,6 +351,15 @@ OWNER_ASKED = re.compile(
     re.escape(DAY_COMMAND)
     + r' The owner asked through the master session on (\d{4}-\d{2}-\d{2}): "([^`<>\r\n]{2,500})"'
 )
+# The one standing request: a round at the start of each weekday (owner, 2026-12-29). `bobby-round`, which the timer
+# runs, writes this exact sentence, and just before it the ticket: without a ticket of the last ten minutes it is
+# refused, so a session that copies the sentence starts nothing. The same words as in session/scheduled.py.
+SCHEDULED = (
+    DAY_COMMAND + " Scheduled weekday start on {day}. The owner asked for this on 2026-12-29: "
+    '"can you automatically start a hedgefund session at the start of each weekday?"'
+)
+TICKET = "scheduled-start.json"
+TICKET_SECONDS = 10 * 60
 # The command as something to run: at the start, or behind other commands; also with a prefix ("project:").
 DAY_RUN = re.compile(r"(?:/\S+\s+)*/(?:\S*:)?" + re.escape(DAY_COMMAND[1:]) + r"(?!\S)")
 JOB = "CLAUDE_JOB_DIR"  # Claude Code sets it in a session that was started in the background
@@ -363,10 +373,29 @@ def today() -> str:
     return datetime.now(ZoneInfo("Europe/Amsterdam")).date().isoformat()
 
 
+def scheduled_now(prompt: str) -> bool:
+    """Is this the scheduled start of today, a weekday, right after the timer's program announced it?"""
+    from datetime import date
+
+    try:
+        day = today()
+        if prompt != SCHEDULED.format(day=day):
+            return False
+        path = data_dir() / TICKET
+        ticket = json.loads(path.read_text(encoding="utf-8"))
+        path.unlink()  # used up: a ticket lets one session in
+        age = time.time() - float(ticket["time"])
+        fresh = ticket["day"] == day and 0 <= age <= TICKET_SECONDS
+        return date.fromisoformat(day).weekday() < 5 and fresh
+    except Exception:
+        return False
+
+
 def asked_by_owner(event: dict) -> tuple[int, str]:
     """Only the owner starts a round: by typing the command in a session they opened, or by asking their master
-    session, which starts a background session with their words behind the command. So a model may not start the skill
-    by itself; a program without a person may not start it at all; and a background session needs the day and the words.
+    session, which starts a background session with their words behind the command; and once for all on 2026-12-29, for
+    the start of each weekday (`scheduled_now`). So a model may not start the skill by itself; a program without a
+    person may not start it at all; and a background session needs the day and the words.
     This cannot tell whether the words are true: it stops slips, and they stay in the kept copy of the conversation."""
     if event.get("tool_name") == "Skill":
         given = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
@@ -380,6 +409,8 @@ def asked_by_owner(event: dict) -> tuple[int, str]:
     if os.environ.get(ENTRY, "").startswith("sdk"):
         return 2, f"Not started: a round is never started by a program without a person. {nothing_done}"
     if not os.environ.get(JOB):
+        return 0, ""
+    if scheduled_now(prompt):
         return 0, ""
     asked = OWNER_ASKED.fullmatch(prompt)
     try:
