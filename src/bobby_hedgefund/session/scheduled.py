@@ -50,7 +50,7 @@ UNFINISHED = timedelta(minutes=60)  # a round that is not done this long after i
 WATCH = timedelta(minutes=75)  # up to five minutes of preparation, 45 of the round, and room
 QUIET_ENDS = timedelta(minutes=5)  # a session that does nothing for this long has stopped
 TRY_AGAIN = timedelta(minutes=30)  # after a refused start, once
-PATIENCE = timedelta(hours=1)  # how long it waits before it tells the owner what for
+PATIENCE = timedelta(minutes=30)  # how long it waits before it tells the owner what for
 UNIT = "bobby-round.service"
 LONGEST = 400  # letters in a phone message
 TITLE = "Bobby round"
@@ -167,7 +167,7 @@ def unreachable() -> str:
     """Why a round could not publish now; empty when it could. The login is tried as well: reading a public repository
     needs none, and on a machine with a desktop it is locked away after a restart until somebody logs in there."""
     if not _works("gh", "auth", "token"):
-        return "the GitHub login cannot be read (after a restart: log in once on the machine's own screen)"
+        return "the GitHub login cannot be read (log in on the machine's own screen after a restart, or: gh auth login)"
     if not _works("git", "ls-remote", "--quiet", "origin", "refs/heads/main"):
         return "GitHub cannot be reached"
     return ""

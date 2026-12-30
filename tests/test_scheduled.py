@@ -146,7 +146,7 @@ def test_it_waits_for_a_late_job_and_for_the_internet(fake: Fake, monkeypatch: p
     fake.after(150, lambda: setattr(fake, "unreachable", ""))
     fake.after_launch = lambda: fake.after(11, fake.finish)
     assert fake.run() == 0
-    # Told after an hour, once per reason, so that the owner can still do something about it.
+    # Told after half an hour, once per reason, so that the owner can still do something about it.
     assert len(fake.said) == 1 and "waiting: the GitHub login cannot be read" in fake.said[0]
     assert timedelta(minutes=150) <= fake.launched[0][0] - WED < timedelta(minutes=155)
 

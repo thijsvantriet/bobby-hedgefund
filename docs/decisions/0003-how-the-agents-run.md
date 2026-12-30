@@ -385,7 +385,7 @@ that the owner asks each day, for the scheduled start only, and the words "no ti
 | Option | For | Against |
 |---|---|---|
 | **A systemd timer on the machine that has the data, which opens a background session with the command** | Runs without a login or a window; the same kind of session as on 28 and 29 December, with the same checks; the project's other jobs work this way | The machine must be on. No page of Anthropic names this exact set-up (below) |
-| A scheduled task of the desktop app | Documented by name | Runs only while the app is open; needs a screen, which the machine this moves to does not have |
+| A scheduled task of the desktop app | Documented by name | Runs only while the app is open; needs a desktop |
 | A scheduled task in the cloud | Documented by name; needs no machine | Starts from a copy of the repository: it cannot read the data folder, which may not be public (unchanged since 2026-11-17) |
 | `claude -p` from a timer | The documented form for scripts | Ends with its answer; the round's session starts agents in the background and was never tried this way |
 | The master session starts it each day | Nothing to build | Depends on one session being open and awake |
@@ -412,7 +412,8 @@ leaves less time to wait for a late nightly job.
 - **It asks first whether today needs a round.** Not on a closed day, not when the day has one, not while one is running,
   not with a `STOP` file, not after the 26 weeks (last day 2027-06-27: then the owner decides).
 - **It waits, until 13:00, for what mends itself:** a nightly job that is late, GitHub that does not answer, a
-  GitHub login that is locked after a restart. After an hour the owner hears what it waits for. It asks before the start, because a refused start is written to the public log. After 13:00 nothing starts: a round begun by then is public
+  GitHub login that is locked after a restart. After half an hour the owner hears what it waits for (on 2026-12-30
+  a round started by hand was refused because the nightly archive had not run: such a job does not mend itself). It asks before the start, because a refused start is written to the public log. After 13:00 nothing starts: a round begun by then is public
   before 14:00, which gives that day's opening price also in the weeks in which the market opens at 14:30 here.
 - **The machine was off at 08:30:** a second timer runs the program five minutes after every start of the machine. Before
   13:00 the round still runs; later, or when a round broke off, the owner is told and can ask for one. A day lost without anybody hearing it (off all day, a power cut during the round) is told on

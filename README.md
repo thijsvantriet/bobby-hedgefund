@@ -179,8 +179,11 @@ paper money each and the first real round runs; the 26 weeks count from then.
 the master session).
 
 2026-12-29: **the round starts by itself on weekdays, at 08:30** (owner: "can you automatically start a hedgefund session at
-the start of each weekday?"; record 0003, update 2026-12-29; "The daily round" below). In effect once merged and installed with
-`systemd/install.sh`.
+the start of each weekday?"; record 0003, update 2026-12-29; "The daily round" below). Merged and
+switched on 2026-12-30 (PR #40); the first scheduled round is that of 2026-12-31.
+
+2026-12-30: third real round, started by hand once more. Its first start was refused: the nightly archive had not run. After a run
+of the archive by hand it went through and was published.
 
 ## Next step
 The plan is docs/SPEC.md ("Order of work"). In short:
