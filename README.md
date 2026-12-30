@@ -185,6 +185,9 @@ switched on 2026-12-30 (PR #40); the first scheduled round is that of 2026-12-31
 2026-12-30: third real round, started by hand once more. Its first start was refused: the nightly archive had not run. After a run
 of the archive by hand it went through and was published.
 
+2026-12-30: **the forecasts file may grow past 1 MB** (owner; record 0004, update 2026-12-30). It only grows, and would have
+reached the 1 MB limit of the check on every commit around the end of the 26 weeks; that check now gives this one file a limit of 10 MB.
+
 ## Next step
 The plan is docs/SPEC.md ("Order of work"). In short:
 1. ~~Owner reads and merges the spec~~ (done 2026-11-17). ~~Decision records 0003-0008~~ (accepted 2026-11-17).

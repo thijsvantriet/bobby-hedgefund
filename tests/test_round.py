@@ -997,3 +997,8 @@ def test_two_sessions_cannot_start_in_the_same_minutes(world: dict) -> None:
         with pytest.raises(RoundError, match="another session is starting a round"):
             begin(world)
     assert begin(world).restarts == 0
+
+
+def test_the_summary_warns_before_the_forecasts_file_reaches_its_limit() -> None:
+    assert decide.forecasts_size_note(1_500_000) == [] and decide.forecasts_size_note(8_000_000) == []
+    assert "nears 10 MB" in decide.forecasts_size_note(8_000_001)[0]

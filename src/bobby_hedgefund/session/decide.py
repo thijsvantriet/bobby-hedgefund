@@ -443,8 +443,7 @@ def publish_live(rnd: Round, staging: Path, names: private_names.PrivateNames, r
     out.append(f"day page written; {sum(c.kind != 'same' for c in changes)} file(s) committed ({commit[:12]})")
     out.append("sent: GitHub has it; the next round reads the time GitHub received it" if sent else f"NOT SENT: {why}")
     size = (staging / forecasts.FILE).stat().st_size if (staging / forecasts.FILE).exists() else 0
-    if size > 800_000:
-        out.append("note: forecasts.csv nears 1 MB, where the check on every commit stops it: tell Claude")
+    out += forecasts_size_note(size)
     if not sent:
         rnd.note_step(8, "done", sent=False)
         return [*out, "proof of time: left to the next stamp, which covers this day too", "NEXT: bobby-session end"]
@@ -567,6 +566,16 @@ def _at_start(rnd: Round) -> dict[str, Any] | None:
         return found if isinstance(found, dict) else None
     except (OSError, ValueError):
         return None
+
+
+FORECASTS_LIMIT = 10_000_000  # where the check on every commit stops forecasts.csv (record 0004, update 2026-12-30)
+
+
+def forecasts_size_note(size: int) -> list[str]:
+    """A warning in the day's summary well before the forecasts file reaches the limit of the check on every commit."""
+    if size <= FORECASTS_LIMIT * 8 // 10:
+        return []
+    return ["note: forecasts.csv nears 10 MB, where the check on every commit stops it: tell Claude"]
 
 
 def end(rnd: Round, *, abort: bool = False) -> list[str]:
