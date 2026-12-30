@@ -291,7 +291,8 @@ Plan: docs/plans/PUBLISHING-FOR-REAL.md. Nothing was published; the file `LIVE` 
   `forecasts.csv` through for their file type, and in the log a bare fingerprint: a whole value of 40 or 64
   characters. Everything else stays on, and is stricter there: elsewhere the word "sha256" on a line excuses a long
   token, in the log it does not. Tried on the pilot's files: 29 findings before, none now. **To watch:** the tool
-  also stops files over 1 MB; `forecasts.csv` may come near that after about half a year.
+  also stops files over 1 MB; `forecasts.csv` may come near that after about half a year (settled 2026-12-30, see the
+  update of that day).
 - **The log's writer asks that check first** (`log/outside.py`). A written line is final, so one false alarm of the
   check would stop that day's publication and every later one (found by the review: "Insulin secretion:
   24-week-data" reads like a secret). A sentence the check would refuse becomes "[removed]" before the line is
@@ -310,7 +311,7 @@ alarm above; an owner's file in `track-record/` that could be deleted; two refus
 pointed at each other; eight more wordings for the value of a company; dates that made a merger event look like a
 price. A second look at the fixes found that the pilot's older name of a company replaced a newer one on the live
 list (every name and ticker a company had is now kept), and that the value check did not know a company by its own
-name ("... is worth $2 billion"). All worked in, each with a test. Left open: the 1 MB limit above; the round warns from 800 KB on.
+name ("... is worth $2 billion"). All worked in, each with a test. Left open: the 1 MB limit above; the round warns from 800 KB on (settled 2026-12-30: see the update of that day).
 
 ## Sources
 Read on 2026-11-17.
@@ -329,3 +330,20 @@ Read on 2026-11-17.
 
 Not verified: how long GitHub keeps its record of pushes and whether it stays readable without an account; who
 runs the OpenTimestamps servers; how precise a Bitcoin block's time is (believed: within about two hours).
+
+## Update 2026-12-30: the forecasts file may pass 1 MB
+`forecasts.csv` only grows: a line per forecast and per outcome. After three real rounds it held 37 KB, about 12 KB a round, so it
+would pass the check's limit of 1 MB after roughly 80 to 150 rounds, around the end of the 26 weeks, and from then on every day's publication
+would be refused.
+
+| Option | For | Against |
+|---|---|---|
+| **The check lets this one file grow, to a limit of its own (10 MB)** | Nothing changes in the published record; anyone's copy of the file stays one file | One more exception in a check that is meant to be strict |
+| A new file per year or month | No exception needed | Changes a published format; every reader and `bobby-log verify` must follow |
+| Skip the check for the daily commit | Simple | Also skips the checks for keys, addresses and personal words |
+
+**Decision (owner, 2026-12-30: yes, for that file only).** The check on every commit and push lets exactly
+`track-record/forecasts.csv` pass 1 MB, up to 10 MB. Every other file keeps the 1 MB limit, and every line of the forecasts file
+is still read by all other rules. The round's summary warns from 8 MB on. At the rate above 10 MB is years away; should the
+experiment run that long, splitting the file is the next step. GitHub itself warns from 50 MB.
+
