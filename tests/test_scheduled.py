@@ -140,7 +140,7 @@ def test_the_summer_time_and_the_last_day(fake: Fake) -> None:
 
 
 def test_it_waits_for_a_late_job_and_for_the_internet(fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
-    ready = WED + timedelta(hours=1)
+    ready = WED + timedelta(minutes=20)
     monkeypatch.setattr(steps, "jobs_state", lambda now: [] if now >= ready else ["the prices is busy"])
     fake.unreachable = "the GitHub login cannot be read"
     fake.after(150, lambda: setattr(fake, "unreachable", ""))
